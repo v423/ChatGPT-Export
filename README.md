@@ -89,7 +89,7 @@ Conversation-level `.json` files retain the raw ChatGPT API payload unchanged. `
 
 ### Tests
 
-The `test/` directory contains a set of Node-based static checks covering the userscript helpers and the reader. They verify filename sanitization, ZIP name de-duplication, duplicate image-reference handling, and several key behaviors in the reader UI.
+The `test/` directory covers userscript security and archive helpers, DIL parsing/rendering, SQLite schema and ZIP import, plus the local HTTP API, pagination, CJK search, and attachment delivery.
 
 ## Privacy And Security
 
