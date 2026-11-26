@@ -156,6 +156,10 @@
   }
 
   async function selectConversation(id) {
+    if (state.printing) {
+      showToast('正在准备 PDF，请稍后再切换对话');
+      return;
+    }
     state.selectedId = id;
     state.selectedConversation = null;
     state.messages = [];
@@ -195,6 +199,7 @@
     const originalLabel = button.textContent;
     state.printing = true;
     button.disabled = true;
+    el('loadOlderButton').disabled = true;
     let complete = true;
     let loaded = 0;
     try {
@@ -222,13 +227,14 @@
     } finally {
       state.printing = false;
       button.disabled = !state.selectedConversation;
+      el('loadOlderButton').disabled = !state.hasOlder;
       button.textContent = originalLabel;
       el('olderContainer').hidden = !state.hasOlder;
     }
   }
 
   async function loadOlderMessages() {
-    if (!state.selectedId || !state.hasOlder || state.loadingOlder || !state.messages.length) return;
+    if (!state.selectedId || !state.hasOlder || state.loadingOlder || state.printing || !state.messages.length) return;
     state.loadingOlder = true;
     el('loadOlderButton').disabled = true;
     el('loadOlderButton').textContent = '正在加载…';
