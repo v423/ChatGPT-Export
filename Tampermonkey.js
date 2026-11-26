@@ -2607,7 +2607,7 @@ function getCurrentConversationId() {
         const normalizedJson = JSON.stringify(normalized, null, 2);
         const normalizedFolder = zip.folder('normalized');
         const normalizedFilename = makeUniqueZipFilename(
-            sanitizeImageFilenamePart(conversationId, 'conversation') + '.json',
+            sanitizeImageFilenamePart(conversationId, 'conversation') + '.normalized.json',
             zipFilenameRegistry,
             'normalized/'
         );

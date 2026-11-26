@@ -15,7 +15,7 @@ The archive must remain useful to both people and local CLI/AI tools: retain the
 Add a versioned, tool-independent format named chat-archive/v1 alongside the original raw JSON.
 The planned archive contract is:
 - manifest.json: format/version, exporter version, generated time, conversation counts, asset inventory, checksums, and relative paths.
-- normalized/<id>.json: canonical conversation metadata, a lossless node graph, and a normalized `messages` array. Preserve source node IDs, parent/child links, branch membership, current-path flags, timestamps, roles, channels, structured content, citations, and attachment references.
+- normalized/<id>.normalized.json: canonical conversation metadata, a lossless node graph, and a normalized `messages` array. Preserve source node IDs, parent/child links, branch membership, current-path flags, timestamps, roles, channels, structured content, citations, and attachment references.
 - <conversation-name>.md: human/CLI-readable Markdown, stored beside the original JSON.
 - images/ and files/: binary assets addressed by stable relative paths.
 - Original ChatGPT JSON remains included unchanged.

@@ -7,15 +7,15 @@ const os = require('node:os');
 const path = require('node:path');
 const yazl = require('yazl');
 const { openDatabase, closeDatabase } = require('../server/db');
-const { importZipFile } = require('../server/importer');
+const { importZipFile, isArchiveMetadataPath } = require('../server/importer');
 const { replaceAssetMarkers } = require('../server/index');
 
 async function writeFixtureZip(filename, conversation) {
   const zip = new yazl.ZipFile();
   zip.addBuffer(Buffer.from(JSON.stringify(conversation)), 'Demo conversation.json');
   zip.addBuffer(Buffer.from(JSON.stringify({ format: 'chat-archive/v1', schema_version: 1 })), 'manifest.json');
-  zip.addBuffer(Buffer.from(JSON.stringify({ format: 'chat-archive/v1', nodes: [] })), 'normalized/fixture-conversation.json');
-  zip.addBuffer(Buffer.from(JSON.stringify({ format: 'chat-archive/v1', nodes: [] })), 'Project Alpha/normalized/project-fixture.json');
+  zip.addBuffer(Buffer.from(JSON.stringify({ format: 'chat-archive/v1', nodes: [] })), 'normalized/fixture-conversation.normalized.json');
+  zip.addBuffer(Buffer.from(JSON.stringify({ format: 'chat-archive/v1', nodes: [] })), 'Project Alpha/normalized/project-fixture.normalized.json');
   zip.addBuffer(Buffer.from(JSON.stringify({ format: 'chat-archive-diagnostics/v1' })), 'diagnostics.json');
   zip.addBuffer(Buffer.from('sample-image-binary'), 'images/img_01_file_abc123.png');
   zip.end();
@@ -29,6 +29,10 @@ async function writeFixtureZip(filename, conversation) {
 }
 
 async function main() {
+  assert.equal(isArchiveMetadataPath('normalized/fixture.normalized.json'), true);
+  assert.equal(isArchiveMetadataPath('Project Alpha/normalized/fixture.normalized.json'), true);
+  assert.equal(isArchiveMetadataPath('normalized/ordinary-project-conversation_123.json'), false,
+    'a user project named normalized must not cause its raw conversations to be skipped');
   const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'chatgpt-sqlite-test-'));
   const archivePath = path.join(tempDir, 'fixture.zip');
   const dataDir = path.join(tempDir, 'data');
