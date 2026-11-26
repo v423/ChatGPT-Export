@@ -240,7 +240,7 @@ const archiveFixture = {
   mapping: {
     root: { parent: null, children: ['user-main', 'user-alternative'], message: null },
     'user-main': { parent: 'root', children: ['assistant-main'], message: { id: 'user-1', author: { role: 'user' }, content: { parts: ['hello'] } } },
-    'assistant-main': { parent: 'user-main', children: [], message: { id: 'assistant-1', author: { role: 'assistant' }, content: { parts: ['answer'] } } },
+    'assistant-main': { parent: 'user-main', children: [], message: { id: 'assistant-1', author: { role: 'assistant' }, metadata: { channel: 'analysis', content_references: [{ type: 'grouped_webpages', items: [{ url: 'https://example.test/source' }] }], attachments: [{ file_id: 'file-1' }] }, content: { content_type: 'text', parts: ['answer'] } } },
     'user-alternative': { parent: 'root', children: [], message: { id: 'user-2', author: { role: 'user' }, content: { parts: ['alternate branch'] } } }
   }
 };
@@ -253,6 +253,15 @@ const normalizedArchive = helpers.buildNormalizedConversation(archiveFixture, ar
 assert.equal(normalizedArchive.format, 'chat-archive/v1');
 assert.equal(normalizedArchive.schema_version, 1);
 assert.equal(normalizedArchive.nodes.length, 4);
+assert.equal(normalizedArchive.messages.length, 3);
+const normalizedAssistant = normalizedArchive.messages.find(message => message.node_id === 'assistant-main');
+assert.equal(normalizedAssistant.message_id, 'assistant-1');
+assert.equal(normalizedAssistant.role, 'assistant');
+assert.equal(normalizedAssistant.channel, 'analysis');
+assert.equal(normalizedAssistant.parent_node_id, 'user-main');
+assert.equal(normalizedAssistant.is_current_path, true);
+assert.equal(normalizedAssistant.citations.length, 1);
+assert.equal(normalizedAssistant.attachments.length, 1);
 assert.equal(normalizedArchive.nodes.find(node => node.node_id === 'user-alternative').is_current_path, false);
 assert.equal(normalizedArchive.nodes.find(node => node.node_id === 'assistant-main').is_current_path, true);
 assert.deepEqual(normalizedArchive.source_metadata.custom_source_field, { preserved: true });

@@ -1,5 +1,5 @@
 # ChatGPT Archive Reader — Requirements and Acceptance
-> Status: implementation in progress. A feature is not complete until its acceptance criteria are verified.
+> Status: implementation is present in the feature branch; acceptance is not complete until automated CI and real-archive checks pass. See §8 for remaining gaps.
 ## 1. Goal
 Build a local-first archive pipeline for large ChatGPT conversation exports. A daily archive may exceed 100 MB, so the primary reader must use Node.js and SQLite rather than loading the entire ZIP or dataset into browser IndexedDB.
 The archive must remain useful to both people and local CLI/AI tools: retain the original JSON, provide readable Markdown, keep attachments as separate files, and offer PDF/print as a fallback.
@@ -15,18 +15,18 @@ The archive must remain useful to both people and local CLI/AI tools: retain the
 Add a versioned, tool-independent format named chat-archive/v1 alongside the original raw JSON.
 The planned archive contract is:
 - manifest.json: format/version, exporter version, generated time, conversation counts, asset inventory, checksums, and relative paths.
-- conversations/<id>.json: normalized conversation metadata and messages, retaining source node IDs, parent IDs, branch membership, current-path flags, timestamps, roles, channels, structured content, citations, and attachment references.
-- conversations/<id>.md: human/CLI-readable Markdown.
+- normalized/<id>.json: canonical conversation metadata, a lossless node graph, and a normalized `messages` array. Preserve source node IDs, parent/child links, branch membership, current-path flags, timestamps, roles, channels, structured content, citations, and attachment references.
+- <conversation-name>.md: human/CLI-readable Markdown, stored beside the original JSON.
 - images/ and files/: binary assets addressed by stable relative paths.
 - Original ChatGPT JSON remains included unchanged.
 The normalized JSON must be independently editable and must not overwrite or mutate the original raw JSON. Schema migration must be versioned.
-Status: implemented. Each archive contains the original API JSON unchanged, normalized `chat-archive/v1` JSON under `normalized/`, Markdown, separate assets, `manifest.json` with SHA-256 checksums, and `diagnostics.json` for failures and incomplete mappings.
+Status: implemented in the feature branch. The archive contains unchanged source JSON, normalized `chat-archive/v1` JSON under `normalized/` (including both the complete node graph and canonical messages), Markdown, separate assets, a SHA-256 manifest, and diagnostics. Automated archive/import tests are still pending.
 ### 2.3 Lazy-loaded context
 - Prefer the conversation detail API when it returns the complete mapping.
 - Verify completeness using the returned mapping/current-node structure and export diagnostics.
 - If the API response is incomplete because the page has lazily loaded additional context, use a controlled DOM auto-scroll fallback to load all messages before finalizing.
 - The fallback must not use screenshots and must not silently stop at the initially rendered viewport.
-Status: implemented with a conservative boundary. The exporter validates mapping parent/child references and the current-node path. If incomplete, it auto-scrolls and refetches only when that exact conversation is already open in the current tab; other conversations are marked incomplete in diagnostics.
+Status: implemented with a conservative boundary. The exporter validates mapping parent/child references and the current-node path. If incomplete, it auto-scrolls and refetches only when that exact conversation is already open in the current tab; other conversations are marked incomplete in diagnostics. Real-account lazy-load behavior still needs verification.
 ## 3. Conversation-list performance
 - Render locally cached metadata immediately when the export picker opens.
 - Refresh from ChatGPT APIs in the background; do not walk the visible interface and fetch every row individually.
@@ -102,9 +102,10 @@ Current implementation: a safe subset is implemented, including nested layouts, 
 - Mapping integrity checks and current-conversation DOM scroll/refetch fallback.
 - Selectable-text Print / Save PDF in the Node.js reader, loading all message pages before printing.
 ### Not yet complete or not yet verified
-- chat-archive/v1 manifest and normalized editable JSON export.
 - Markdown-only archive import.
 - Full DIL/Mermaid parity and real-world rendering comparison against ChatGPT.
-- Performance test with the user's actual 100 MB+ daily archive.
+- Performance and memory benchmark using the user's actual 100 MB+ daily archive.
+- Large-account conversation-list cache capacity and browser storage-quota testing.
+- Real-account verification of the lazy-load fallback; it can only scroll/refetch the conversation already open in the current ChatGPT tab.
 - Automated test/CI pass for the current stacked PRs.
 Do not mark the project complete until these gaps are either implemented or explicitly accepted as out of scope.

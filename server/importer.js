@@ -91,8 +91,10 @@ function isSymlink(entry) {
 }
 
 function isArchiveMetadataPath(archivePath) {
-  const normalized = String(archivePath || '').replace(/\\\\/g, '/').toLowerCase();
-  return normalized === 'manifest.json' || normalized === 'diagnostics.json' || normalized.startsWith('normalized/');
+  const normalized = String(archivePath || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  if (normalized === 'manifest.json' || normalized === 'diagnostics.json') return true;
+  const segments = normalized.split('/').filter(Boolean);
+  return segments.slice(0, -1).includes('normalized');
 }
 
 function assetLocationForPath(archivePath) {

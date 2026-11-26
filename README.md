@@ -94,7 +94,7 @@ The `test/` directory contains a set of Node-based static checks covering the us
 - HTML, SVG, scripts, and document attachments are served as downloads rather than rendered inline in the local reader.
 - The Node.js reader binds to 127.0.0.1 by default and stores data in local SQLite and asset files.
 - The conversation picker keeps only list metadata (IDs, titles, timestamps, archive state, and project labels) in the current tab's `sessionStorage` for up to 7 days. Complete lists are reused immediately and refreshed incrementally; message bodies and access tokens are never stored in this cache.
-- Imported content is stored only in the current browser's IndexedDB and is never uploaded to a server.
+- The Node.js reader stores imports in local SQLite and the local asset directory; the legacy static reader continues to use browser IndexedDB. Neither reader uploads conversation data to a remote service by default.
 
 ## Dependency Integrity
 
@@ -106,6 +106,9 @@ The `test/` directory contains a set of Node-based static checks covering the us
 - The Node.js importer limits individual entries to 2 GiB, individual conversation JSON to 256 MiB, total expansion to 50 GiB, and archives to 500,000 entries; HTTP upload is capped at 20 GiB. The legacy static reader retains its smaller browser limits.
 - Very large exports may run into browser memory or rate-limit constraints.
 - Whether images and attachments can be exported depends on the resource metadata present in each conversation.
+- Markdown-only ZIP import is not supported; the Node.js importer indexes raw conversation JSON and treats the manifest/normalized JSON as archive metadata.
+- Mapping completeness checks are implemented. DOM lazy-load fallback is limited to the conversation already open in the ChatGPT tab; real-account verification is still pending.
+- A 100 MB+ real-world performance/memory benchmark, large-account cache/quota testing, and full DIL/Mermaid parity remain outstanding.
 - Some team workspaces require opening a team conversation first before the script can detect the workspace.
 - Browsers may delete IndexedDB data under low storage, in private browsing, or when site data is cleared.
 - PDF export opens a separate print window and saves through the browser's print dialog. This design keeps text selectable and lets the browser handle pagination, images, and source-reference layout.

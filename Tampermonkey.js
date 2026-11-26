@@ -2178,17 +2178,48 @@
         Object.keys(convData || {}).forEach(key => {
             if (key !== 'mapping') sourceMetadata[key] = convData[key];
         });
-        const nodes = Object.entries(mapping).map(([nodeId, sourceNode]) => {
+        const nodes = [];
+        const messages = [];
+        Object.entries(mapping).forEach(([nodeId, sourceNode]) => {
             const node = sourceNode && typeof sourceNode === 'object'
                 ? sourceNode
                 : { source_value: sourceNode };
-            return {
+            const parentId = node.parent == null ? null : String(node.parent);
+            const childIds = Array.isArray(node.children) ? node.children.map(String) : [];
+            nodes.push({
                 ...node,
                 node_id: nodeId,
-                parent_id: node.parent == null ? null : String(node.parent),
-                child_ids: Array.isArray(node.children) ? node.children.slice() : [],
+                parent_id: parentId,
+                child_ids: childIds,
                 is_current_path: currentPath.has(nodeId)
-            };
+            });
+
+            const sourceMessage = node.message;
+            if (!sourceMessage || typeof sourceMessage !== 'object' || Array.isArray(sourceMessage)) return;
+            const author = sourceMessage.author && typeof sourceMessage.author === 'object'
+                ? sourceMessage.author
+                : {};
+            const metadata = sourceMessage.metadata && typeof sourceMessage.metadata === 'object'
+                ? sourceMessage.metadata
+                : {};
+            messages.push({
+                ...sourceMessage,
+                message_id: sourceMessage.id == null ? nodeId : String(sourceMessage.id),
+                node_id: nodeId,
+                parent_node_id: parentId,
+                child_node_ids: childIds,
+                role: author.role || null,
+                author,
+                channel: metadata.channel || sourceMessage.channel || null,
+                recipient: sourceMessage.recipient || null,
+                created_at: sourceMessage.create_time == null ? null : sourceMessage.create_time,
+                updated_at: sourceMessage.update_time == null ? null : sourceMessage.update_time,
+                content: sourceMessage.content == null ? null : sourceMessage.content,
+                metadata,
+                citations: Array.isArray(metadata.content_references) ? metadata.content_references : [],
+                attachments: Array.isArray(metadata.attachments) ? metadata.attachments : [],
+                is_current_path: currentPath.has(nodeId)
+            });
         });
         return {
             format: 'chat-archive/v1',
@@ -2199,15 +2230,18 @@
                 create_time: convData && convData.create_time != null ? convData.create_time : null,
                 update_time: convData && convData.update_time != null ? convData.update_time : null,
                 current_node: convData && convData.current_node || null,
-                current_path: Array.from(currentPath)
+                current_path: Array.from(currentPath),
+                node_count: nodes.length,
+                message_count: messages.length
             },
             source_metadata: sourceMetadata,
             nodes,
+            messages,
             integrity: integrity || inspectConversationCompleteness(convData)
         };
     }
 
-    function getCurrentConversationId() {
+function getCurrentConversationId() {
         const pathname = typeof location !== 'undefined' && location.pathname
             ? String(location.pathname)
             : '';
