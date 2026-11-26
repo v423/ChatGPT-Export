@@ -53,8 +53,12 @@ ChatGPT Universal Exporter 用於將 ChatGPT 對話匯出為本機 ZIP 檔案。
 
 ```text
 chatgpt_personal_backup_2026-06-26.zip
+|-- manifest.json
+|-- diagnostics.json
 |-- Conversation title_abcd1234.json
 |-- Conversation title_abcd1234.md
+|-- normalized/
+|   `-- <conversation-id>.normalized.json
 |-- images/
 |   `-- img_01_file_abc123.png
 |-- files/
@@ -62,11 +66,13 @@ chatgpt_personal_backup_2026-06-26.zip
 `-- Project name/
     |-- Project conversation_efgh5678.json
     |-- Project conversation_efgh5678.md
+    |-- normalized/
+    |   `-- <conversation-id>.normalized.json
     |-- images/
     `-- files/
 ```
 
-JSON 檔案為 ChatGPT 回傳的原始對話資料，Markdown 檔案則由其轉換生成，用於便利閱讀與檢索。
+一般 `.json` 檔案保留 ChatGPT 回傳的原始對話資料且不做修改；`normalized/` 儲存版本化的 `chat-archive/v1` 結構，Markdown 用於閱讀，`manifest.json` 與 `diagnostics.json` 則記錄封存內容及匯出完整性。
 
 ## 技術架構
 

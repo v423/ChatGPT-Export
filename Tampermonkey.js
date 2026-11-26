@@ -1210,6 +1210,7 @@
                     const target = entry?.projectTitle
                         ? zip.folder(sanitizeFilename(entry.projectTitle))
                         : zip;
+                    const assetManifestStart = assetManifest.length;
                     const record = await exportConversationIntoZip(
                         archiveResult.data,
                         target,
@@ -1228,7 +1229,7 @@
                     Object.entries(record.checksums || {}).forEach(([kind, checksum]) => {
                         if (!checksum) checksumWarnings.push({ conversation_id: record.conversation_id, file: kind });
                     });
-                    assetManifest.filter(asset => asset.conversation_id === record.conversation_id).forEach(asset => {
+                    assetManifest.slice(assetManifestStart).forEach(asset => {
                         if (!asset.sha256) checksumWarnings.push({ conversation_id: record.conversation_id, file: asset.path });
                     });
                     if (archiveResult.integrity.status !== 'complete') {

@@ -52,8 +52,12 @@ A typical export contains:
 
 ```text
 chatgpt_personal_backup_2026-06-26.zip
+|-- manifest.json
+|-- diagnostics.json
 |-- Conversation title_abcd1234.json
 |-- Conversation title_abcd1234.md
+|-- normalized/
+|   `-- <conversation-id>.normalized.json
 |-- images/
 |   `-- img_01_file_abc123.png
 |-- files/
@@ -61,11 +65,13 @@ chatgpt_personal_backup_2026-06-26.zip
 `-- Project name/
     |-- Project conversation_efgh5678.json
     |-- Project conversation_efgh5678.md
+    |-- normalized/
+    |   `-- <conversation-id>.normalized.json
     |-- images/
     `-- files/
 ```
 
-Each JSON file is the raw conversation data returned by ChatGPT. Each Markdown file is generated from it for easier reading and indexing.
+Conversation-level `.json` files retain the raw ChatGPT API payload unchanged. `normalized/` contains the versioned `chat-archive/v1` representation; Markdown is the readable view, while `manifest.json` and `diagnostics.json` describe archive contents and export completeness.
 
 ## Architecture
 

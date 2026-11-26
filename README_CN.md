@@ -66,8 +66,12 @@ node server/cli.js import ./chatgpt_personal_backup.zip
 
 ```text
 chatgpt_personal_backup_2026-06-26.zip
+|-- manifest.json
+|-- diagnostics.json
 |-- Conversation title_abcd1234.json
 |-- Conversation title_abcd1234.md
+|-- normalized/
+|   `-- <conversation-id>.normalized.json
 |-- images/
 |   `-- img_01_file_abc123.png
 |-- files/
@@ -75,11 +79,13 @@ chatgpt_personal_backup_2026-06-26.zip
 `-- Project name/
     |-- Project conversation_efgh5678.json
     |-- Project conversation_efgh5678.md
+    |-- normalized/
+    |   `-- <conversation-id>.normalized.json
     |-- images/
     `-- files/
 ```
 
-JSON 文件为 ChatGPT 返回的原始对话数据，Markdown 文件由其转换生成，用于便捷阅读与检索。
+普通 `.json` 文件保留 ChatGPT 返回的原始对话数据且不做修改；`normalized/` 保存版本化的 `chat-archive/v1` 结构，Markdown 用于阅读，`manifest.json` 与 `diagnostics.json` 则记录归档内容及导出完整性。
 
 ## 技术架构
 
