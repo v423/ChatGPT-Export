@@ -30,7 +30,8 @@ assert.doesNotMatch(tm, /credentials\s*:\s*['"]include['"]/, 'asset requests mus
 assert.doesNotMatch(tm, /sendBeacon|GM_xmlhttpRequest|WebSocket|EventSource/, 'the exporter must not add background upload or socket channels');
 assert.match(archiveReader, /window\.print\(\)/, 'the SQLite reader should provide a selectable-text print/PDF fallback');
 assert.match(archiveReader, /while \(state\.hasOlder\)/, 'PDF export must load every older message page before printing');
-assert.match(archiveReader, /async function selectConversation\(id\) \{\s*if \(state\.printing\)/, 'conversation switching must be blocked while PDF export is preparing');
+assert.match(archiveReader, /async function selectConversation\(id\) \{\s*if \(state\.printing \|\| state\.loadingOlder\)/, 'conversation switching must be blocked during PDF preparation and older-page loading');
+assert.match(archiveReader, /state\.printing \|\| state\.loadingOlder/, 'PDF preparation must not race with a pending older-page request');
 assert.match(archiveReader, /state\.printing = true;[\s\S]{0,200}el\('loadOlderButton'\)\.disabled = true;/, 'manual pagination must be disabled while PDF export is preparing');
 
 const captureStart = tm.indexOf('(function captureWorkspaceIdsAndLocalLists()');

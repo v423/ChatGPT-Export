@@ -156,8 +156,8 @@
   }
 
   async function selectConversation(id) {
-    if (state.printing) {
-      showToast('正在准备 PDF，请稍后再切换对话');
+    if (state.printing || state.loadingOlder) {
+      showToast('正在准备 PDF 或加载历史消息，请稍后再切换对话');
       return;
     }
     state.selectedId = id;
@@ -194,7 +194,10 @@
   }
 
   async function printConversation() {
-    if (!state.selectedId || !state.selectedConversation || state.printing) return;
+    if (!state.selectedId || !state.selectedConversation || state.printing || state.loadingOlder) {
+      if (state.loadingOlder) showToast('正在加载历史消息，请稍后再准备 PDF');
+      return;
+    }
     const button = el('printButton');
     const originalLabel = button.textContent;
     state.printing = true;
