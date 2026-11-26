@@ -116,8 +116,8 @@ The `test/` directory contains a set of Node-based static checks covering the us
 - Mapping completeness checks are implemented. DOM lazy-load fallback is limited to the conversation already open in the ChatGPT tab; real-account verification is still pending.
 - A 100 MB+ real-world performance/memory benchmark, large-account cache/quota testing, and full DIL/Mermaid parity remain outstanding.
 - Some team workspaces require opening a team conversation first before the script can detect the workspace.
-- Browsers may delete IndexedDB data under low storage, in private browsing, or when site data is cleared.
-- PDF export opens a separate print window and saves through the browser's print dialog. This design keeps text selectable and lets the browser handle pagination, images, and source-reference layout.
+- The legacy static reader's IndexedDB data may be deleted by browsers under low storage, in private browsing, or when site data is cleared.
+- The legacy static reader uses its existing print window. The Node.js reader prints the fully paginated current conversation in the existing window; text remains selectable.
 
 ## Acknowledgements
 
