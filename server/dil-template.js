@@ -15,9 +15,10 @@ function property(value, key) {
 }
 
 // Interpret only data expressions. Archived code and event handlers never run.
-function valueOf(node, scope, depth = 0) {
+function valueOf(node, scope, budget, depth = 0) {
+  if (--budget.remaining < 0) throw new Error('DIL template has too many expressions');
   if (!node || depth > 32) return undefined;
-  const read = child => valueOf(child, scope, depth + 1);
+  const read = child => valueOf(child, scope, budget, depth + 1);
   switch (node.type) {
     case 'Literal':
       return ['string', 'number', 'boolean'].includes(typeof node.value) || node.value === null
@@ -83,7 +84,7 @@ function valueOf(node, scope, depth = 0) {
           const local = new Map(scope);
           local.set(accumulator.name, sum);
           local.set(item.name, entry);
-          return valueOf(reducer.body, local, depth + 1);
+          return valueOf(reducer.body, local, budget, depth + 1);
         }, read(node.arguments[1])) : undefined;
       }
       return undefined;
@@ -103,7 +104,7 @@ function expression(source) {
   }
 }
 
-function declare(source, scope) {
+function declare(source, scope, budget) {
   let statements;
   try { statements = parse(source, syntax).body; }
   catch (_) { return; }
@@ -111,7 +112,7 @@ function declare(source, scope) {
     if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const') continue;
     for (const { id, init } of statement.declarations) {
       const target = id.type === 'ArrayPattern' ? id.elements[0] : id;
-      if (target?.type === 'Identifier') scope.set(target.name, valueOf(init, scope));
+      if (target?.type === 'Identifier') scope.set(target.name, valueOf(init, scope, budget));
     }
   }
 }
@@ -181,7 +182,7 @@ function splitTemplate(source, readExpression, findTagEnd) {
   return root;
 }
 
-function resolveTag(tag, scope, readExpression) {
+function resolveTag(tag, scope, budget, readExpression) {
   const parameters = /"([^"\\]|\\.)*"|'([^'\\]|\\.)*'|=\s*(?=\{)/g;
   let match;
   let start = 0;
@@ -189,7 +190,7 @@ function resolveTag(tag, scope, readExpression) {
   while ((match = parameters.exec(tag))) {
     if (!match[0].startsWith('=')) continue;
     const part = readExpression(tag, parameters.lastIndex);
-    const value = valueOf(expression(part.value), scope);
+    const value = valueOf(expression(part.value), scope, budget);
     if (value !== undefined) {
       output.push(tag.slice(start, parameters.lastIndex), '{' + JSON.stringify(value) + '}');
       start = part.end;
@@ -204,6 +205,7 @@ function expandDILTemplate(source, readExpression, findTagEnd) {
   if (!source.includes('{@body')) return source;
   if (source.length > maxSource) return null;
   const output = [];
+  const budget = { remaining: 100_000 };
   let length = 0;
   let steps = 0;
 
@@ -219,17 +221,17 @@ function expandDILTemplate(source, readExpression, findTagEnd) {
       if (typeof token === 'string') {
         append(token);
       } else if (token.type === 'declare') {
-        declare(token.source, scope);
+        declare(token.source, scope, budget);
       } else if (token.type === 'tag') {
-        append(resolveTag(token.raw, scope, readExpression));
+        append(resolveTag(token.raw, scope, budget, readExpression));
       } else if (token.type === 'value') {
-        const value = valueOf(token.expr, scope);
+        const value = valueOf(token.expr, scope, budget);
         // Use entities so interpolated strings remain text in both Markdown and HTML.
         append(['string', 'number', 'boolean'].includes(typeof value)
           ? Array.from(String(value), char => '&#' + char.codePointAt(0) + ';').join('')
           : token.raw);
       } else if (token.type === 'each') {
-        const list = valueOf(token.expr, scope);
+        const list = valueOf(token.expr, scope, budget);
         if (!Array.isArray(list)) continue;
         list.forEach((item, index) => {
           const local = new Map(scope);
@@ -238,7 +240,7 @@ function expandDILTemplate(source, readExpression, findTagEnd) {
           render(token.nodes, local);
         });
       } else if (token.type === 'if') {
-        const branch = token.branches.find(item => item.otherwise || valueOf(item.expr, scope));
+        const branch = token.branches.find(item => item.otherwise || valueOf(item.expr, scope, budget));
         if (branch) render(branch.nodes, new Map(scope));
       }
     }

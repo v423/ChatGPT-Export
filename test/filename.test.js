@@ -28,6 +28,7 @@ const testExport = `
         fetchRootConversationPages,
         clearConversationListCacheMemory,
         captureConversationListResponse,
+        listConversations,
         isConversationListCacheComplete,
         isConversationListCacheFresh,
         mapWithConcurrency,
@@ -347,6 +348,22 @@ async function verifyPersistentCache() {
   await helpers.fetchRootConversationPages(refreshed, {}, restored.entries);
   assert.deepEqual(offsets, [0, 1]);
   assert.equal(refreshed.get('new').title, 'New');
+
+  const fetch = sandbox.fetch;
+  const updates = [];
+  offsets.length = 0;
+  document.cookie = 'oai-did=test-device';
+  restored.rootUpdatedAt = Date.now() - 5 * 60 * 1000;
+  sandbox.fetch = async url => {
+    assert.equal(updates[0]?.source, 'local', 'show IndexedDB-backed results before requesting a list page');
+    return fetch(url);
+  };
+  const result = await helpers.listConversations(null, (entries, meta) => {
+    updates.push({ source: meta.source, ids: Array.from(entries, entry => entry.id) });
+  });
+  assert.deepEqual(updates[0], { source: 'local', ids: ['chat-1'] });
+  assert.deepEqual(Array.from(result, entry => entry.id), ['new', 'chat-1']);
+  assert.deepEqual(offsets, [0, 1]);
 }
 
 verifyPersistentCache().catch(error => {

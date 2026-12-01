@@ -101,7 +101,7 @@ function parseExpressionValue(expression) {
 }
 
 function parseAttributes(source) {
-  const attributes = {};
+  const attributes = Object.create(null);
   let index = 0;
   while (index < source.length) {
     while (/\s|\/$/.test(source[index] || '')) index += 1;

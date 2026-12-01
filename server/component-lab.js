@@ -40,7 +40,8 @@ function renderComponentLab() {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1"><title>可视化组件测试</title>' +
     '<link rel="stylesheet" href="/styles.css"></head><body><main class="messages component-lab">' +
-    '<h1>可视化组件测试</h1><p>这些合成样例使用阅读器实际的解析器与样式。交互模板仅展示归档中的默认状态。</p>' +
+    '<a class="component-lab-link" href="/">返回阅读器</a><h1>可视化组件测试</h1>' +
+    '<p>这些合成样例使用阅读器实际的解析器与样式。交互模板仅展示归档中的默认状态。</p>' +
     sections.join('') + '</main></body></html>';
 }
 
