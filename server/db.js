@@ -34,7 +34,7 @@ function openDatabase(filename) {
     "CREATE INDEX IF NOT EXISTS idx_asset_locations_base_dir ON asset_locations(base_dir, kind)",
     "CREATE INDEX IF NOT EXISTS idx_asset_locations_sha ON asset_locations(sha256)",
     "CREATE TABLE IF NOT EXISTS import_conversations (import_id TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, source_path TEXT NOT NULL, PRIMARY KEY(import_id, conversation_id))"
-  ].join('\n');
+  ].join(';\n');
   db.exec(schema);
 
   db.ftsEnabled = true;
@@ -42,7 +42,7 @@ function openDatabase(filename) {
     db.exec([
       "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(conversation_id UNINDEXED, message_id UNINDEXED, title, role UNINDEXED, content_text, tokenize = 'unicode61 remove_diacritics 2')",
       "CREATE VIRTUAL TABLE IF NOT EXISTS conversations_fts USING fts5(conversation_id UNINDEXED, title, project_title, tokenize = 'unicode61 remove_diacritics 2')"
-    ].join('\n'));
+    ].join(';\n'));
   } catch (error) {
     db.ftsEnabled = false;
     db.ftsError = error.message;
@@ -50,7 +50,7 @@ function openDatabase(filename) {
       "CREATE TABLE IF NOT EXISTS messages_fts (conversation_id TEXT NOT NULL, message_id TEXT NOT NULL, title TEXT NOT NULL, role TEXT NOT NULL, content_text TEXT NOT NULL)",
       "CREATE INDEX IF NOT EXISTS idx_messages_fts_conversation ON messages_fts(conversation_id)",
       "CREATE TABLE IF NOT EXISTS conversations_fts (conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL, project_title TEXT NOT NULL DEFAULT '')"
-    ].join('\n'));
+    ].join(';\n'));
   }
 
   const currentVersion = Number(db.pragma('user_version', { simple: true })) || 0;

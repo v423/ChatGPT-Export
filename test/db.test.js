@@ -16,7 +16,10 @@ try {
 
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM conversations').get().count, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM messages').get().count, 1);
-  if (db.ftsEnabled) {
+  const hasFts5 = db.pragma('compile_options', { simple: false })
+    .some(({ compile_options }) => compile_options === 'ENABLE_FTS5');
+  if (hasFts5) {
+    assert.equal(db.ftsEnabled, true, db.ftsError);
     const found = db.prepare("SELECT conversation_id FROM messages_fts WHERE messages_fts MATCH 'SQLite'").get();
     assert.equal(found.conversation_id, 'conv-1');
   }

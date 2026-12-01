@@ -19,10 +19,10 @@ const sample = [
 const ast = parseDIL(sample);
 assert.equal(ast.children[0].name, 'row');
 assert.equal(ast.children[0].attributes.gap, 3);
-const image = ast.children[0].children[0];
+const [image, box] = ast.children[0].children.filter(node => node.type === 'element');
 assert.equal(image.name, 'AsyncImage');
 assert.equal(image.attributes.query, 'PCAPdroid Android network monitor screenshot');
-const box = ast.children[0].children[1];
+assert.equal(box.name, 'box');
 const cite = box.children.find(node => node.name === 'Cite');
 assert.deepEqual(cite.attributes.refs, ['turn846082search1', 'turn739189search4']);
 
@@ -44,7 +44,8 @@ assert.ok(localImage.includes('src="/api/assets/'));
 const video = renderRichContent('<AsyncVideo query="demo video"/>');
 assert.match(video, /视频引用/);
 const appBlock = renderRichContent('<AppBlock title="unsafe"><script>run()</script></AppBlock>');
-assert.match(appBlock, /不执行/);
+assert.match(appBlock, /class="dil-app-block"/);
+assert.match(appBlock, /&lt;script&gt;run\(\)&lt;\/script&gt;/);
 assert.doesNotMatch(appBlock, /<script/i);
 
 const table = renderRichContent('| Name | Value |\n| --- | ---: |\n| Chats | 120 |');
