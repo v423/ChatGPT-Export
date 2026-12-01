@@ -60,11 +60,13 @@
     const LIST_CACHE_FRESH_MS = 2 * 60 * 1000;
     const LIST_CACHE_PROJECT_FRESH_MS = 30 * 60 * 1000;
     const LIST_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-    const LIST_CACHE_MAX_ENTRIES = 12000;
     const PROJECT_LIST_CONCURRENCY = 4;
     let accessToken = null;
     let capturedWorkspaceIds = new Set(); // 仅缓存 Workspace ID，不保存 Authorization Token
     const conversationListCaches = new Map();
+    let conversationListAccountId = null;
+    let conversationListDb;
+    const conversationListLoads = new WeakMap();
 
     const SCRIPT_FALLBACK_LOCALE = 'en-US';
     const SCRIPT_LOCALES = {
@@ -369,7 +371,7 @@
             });
         };
     })();
-    async function ensureAccessToken() {
+    async function ensureAccessToken(silent = false) {
         if (accessToken) return accessToken;
         try {
             const response = await fetch('/api/auth/session?unstable_client=true', {
@@ -379,11 +381,12 @@
             if (!response.ok) throw new Error(`Session request failed (${response.status})`);
             const session = await response.json();
             if (session.accessToken) {
+                if (typeof session.user?.id === 'string') conversationListAccountId = session.user.id;
                 accessToken = session.accessToken;
                 return accessToken;
             }
         } catch (_) {}
-        alert(t('alert.accessTokenUnavailable'));
+        if (!silent) alert(t('alert.accessTokenUnavailable'));
         return null;
     }
 
@@ -1555,7 +1558,26 @@
 
     function getConversationCacheKey(workspaceId) {
         const scope = workspaceId ? String(workspaceId) : 'personal';
-        return 'chatgpt-exporter:conversation-list:v' + LIST_CACHE_VERSION + ':' + encodeURIComponent(scope);
+        return encodeURIComponent(conversationListAccountId || '') + ':' + encodeURIComponent(scope);
+    }
+
+    function openConversationListDb() {
+        if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+        if (!conversationListDb) {
+            conversationListDb = new Promise(resolve => {
+                const request = indexedDB.open('chatgpt-exporter-conversation-list', LIST_CACHE_VERSION);
+                request.onupgradeneeded = () => request.result.createObjectStore('lists');
+                request.onsuccess = () => {
+                    request.result.onversionchange = () => {
+                        request.result.close();
+                        conversationListDb = null;
+                    };
+                    resolve(request.result);
+                };
+                request.onerror = request.onblocked = () => resolve(null);
+            }).catch(() => null);
+        }
+        return conversationListDb;
     }
 
     function createEmptyConversationListCache() {
@@ -1577,59 +1599,86 @@
             const latest = Math.max(cache.rootUpdatedAt || 0, cache.projectUpdatedAt || 0, cache.updatedAt || 0);
             if (latest && Date.now() - latest > LIST_CACHE_MAX_AGE_MS) {
                 conversationListCaches.delete(key);
-                try { sessionStorage.removeItem(key); } catch (_) {}
                 cache = null;
             }
         }
         if (cache) return cache;
-
         cache = createEmptyConversationListCache();
-        try {
-            const raw = sessionStorage.getItem(key);
-            if (raw) {
-                const saved = JSON.parse(raw);
-                const latest = Math.max(saved.rootUpdatedAt || 0, saved.projectUpdatedAt || 0, saved.updatedAt || 0);
-                if (saved.version === LIST_CACHE_VERSION && Array.isArray(saved.entries)
-                    && (!latest || Date.now() - latest <= LIST_CACHE_MAX_AGE_MS)) {
-                    saved.entries.forEach(item => upsertConversationEntry(cache.entries, item));
-                    (Array.isArray(saved.projects) ? saved.projects : []).forEach(project => {
-                        if (project?.id) cache.projects.set(String(project.id), String(project.title || ''));
-                    });
-                    cache.rootComplete = Boolean(saved.rootComplete);
-                    cache.projectComplete = Boolean(saved.projectComplete);
-                    cache.rootUpdatedAt = Number(saved.rootUpdatedAt) || 0;
-                    cache.projectUpdatedAt = Number(saved.projectUpdatedAt) || 0;
-                    cache.updatedAt = Number(saved.updatedAt) || latest || 0;
-                } else {
-                    sessionStorage.removeItem(key);
-                }
-            }
-        } catch (_) {}
         conversationListCaches.set(key, cache);
         return cache;
     }
 
-    function persistConversationListCache(workspaceId, cache) {
+    async function hydrateConversationListCache(workspaceId) {
+        // Do not load persistent conversations until the session identifies their owner.
+        if (!conversationListAccountId && typeof indexedDB !== 'undefined') await ensureAccessToken(true);
+        const cache = loadConversationListCache(workspaceId);
+        if (!conversationListAccountId) return cache;
         const key = getConversationCacheKey(workspaceId);
-        cache.updatedAt = Date.now();
+        if (!conversationListLoads.has(cache)) {
+            conversationListLoads.set(cache, (async () => {
+                const db = await openConversationListDb();
+                if (!db) return;
+                const saved = await new Promise(resolve => {
+                    const request = db.transaction('lists').objectStore('lists').get(key);
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => resolve(null);
+                });
+                if (!saved || Date.now() - saved.updatedAt > LIST_CACHE_MAX_AGE_MS) return;
+                for (const entry of saved.entries) {
+                    const observed = cache.entries.get(entry.id);
+                    if (!observed || observed.update_time <= entry.update_time) upsertConversationEntry(cache.entries, entry);
+                }
+                for (const [id, title] of saved.projects) {
+                    if (!cache.projects.has(id)) cache.projects.set(id, title);
+                }
+                cache.rootComplete = saved.rootComplete;
+                cache.projectComplete = saved.projectComplete;
+                cache.rootUpdatedAt = saved.rootUpdatedAt;
+                cache.projectUpdatedAt = saved.projectUpdatedAt;
+                cache.updatedAt = Math.max(cache.updatedAt, saved.updatedAt);
+                cache.storageRevision = saved.updatedAt;
+            })().catch(() => {}));
+        }
+        await conversationListLoads.get(cache);
+        return cache;
+    }
+
+    async function persistConversationListCache(workspaceId, cache) {
+        const key = getConversationCacheKey(workspaceId);
+        cache.updatedAt = Math.max(Date.now(), (cache.storageRevision || 0) + 1);
         conversationListCaches.set(key, cache);
-        const sorted = Array.from(cache.entries.values())
-            .sort((a, b) => (b.update_time || 0) - (a.update_time || 0));
-        const truncated = sorted.length > LIST_CACHE_MAX_ENTRIES;
+        if (!conversationListAccountId) return;
+        const previousRevision = cache.storageRevision || 0;
         const payload = {
-            version: LIST_CACHE_VERSION,
             updatedAt: cache.updatedAt,
             rootUpdatedAt: cache.rootUpdatedAt,
             projectUpdatedAt: cache.projectUpdatedAt,
-            rootComplete: cache.rootComplete && !truncated,
-            projectComplete: cache.projectComplete && !truncated,
-            projects: Array.from(cache.projects.entries()).map(([id, title]) => ({ id, title })),
-            entries: sorted.slice(0, LIST_CACHE_MAX_ENTRIES)
+            rootComplete: cache.rootComplete,
+            projectComplete: cache.projectComplete,
+            projects: Array.from(cache.projects),
+            entries: Array.from(cache.entries.values())
         };
         try {
-            sessionStorage.setItem(key, JSON.stringify(payload));
+            const db = await openConversationListDb();
+            if (!db) return;
+            const stored = await new Promise(resolve => {
+                const transaction = db.transaction('lists', 'readwrite');
+                const lists = transaction.objectStore('lists');
+                const current = lists.get(key);
+                let written = false;
+                current.onsuccess = () => {
+                    const saved = current.result;
+                    if (saved && saved.updatedAt > previousRevision &&
+                        Date.now() - saved.updatedAt <= LIST_CACHE_MAX_AGE_MS) return;
+                    lists.put(payload, key);
+                    written = true;
+                };
+                transaction.oncomplete = () => resolve(written);
+                transaction.onabort = () => resolve(false);
+            });
+            if (stored) cache.storageRevision = payload.updatedAt;
         } catch (_) {
-            // sessionStorage may be unavailable or full; the in-memory cache remains usable.
+            // IndexedDB may be unavailable or full; the in-memory cache remains usable.
         }
     }
 
@@ -1744,7 +1793,15 @@
         return headers;
     }
 
-    async function fetchRootConversationPages(map, headers, firstPageOnly = false) {
+    function hasCachedListOverlap(items, known, matchesScope) {
+        return Boolean(known && items.some(item => {
+            const previous = known.get(String(item.id));
+            return previous && matchesScope(previous)
+                && previous.update_time >= normalizeEpochSeconds(item.update_time || item.create_time);
+        }));
+    }
+
+    async function fetchRootConversationPages(map, headers, known = null) {
         for (const isArchived of [false, true]) {
             let offset = 0;
             while (true) {
@@ -1755,7 +1812,7 @@
                 const data = await response.json();
                 const items = Array.isArray(data.items) ? data.items : [];
                 items.forEach(item => upsertConversationEntry(map, item, { is_archived: isArchived }));
-                if (firstPageOnly) break;
+                if (hasCachedListOverlap(items, known, entry => entry.is_archived === isArchived)) break;
                 const hasMore = typeof data.has_more === 'boolean' ? data.has_more : items.length === PAGE_LIMIT;
                 if (!hasMore || items.length === 0) break;
                 offset += items.length;
@@ -1784,8 +1841,7 @@
 
     async function fetchProjectConversationPages(map, projects, headers, options = {}) {
         const allowPreviewFallback = Boolean(options.allowPreviewFallback);
-        const firstPageOnlyProjectIds = options.firstPageOnlyProjectIds instanceof Set ? options.firstPageOnlyProjectIds : null;
-        const firstPageOnly = Boolean(options.firstPageOnly);
+        const knownProjectIds = options.knownProjectIds || new Set();
         let complete = true;
         await mapWithConcurrency(projects, PROJECT_LIST_CONCURRENCY, async project => {
             const preview = Array.isArray(project.conversations) ? project.conversations : [];
@@ -1801,12 +1857,14 @@
                         + '/conversations?cursor=' + encodeURIComponent(cursor), { headers });
                     if (!response.ok) throw new Error(t('error.projectConversationListFailed', { status: response.status }));
                     const data = await response.json();
-                    (Array.isArray(data.items) ? data.items : []).forEach(item => upsertConversationEntry(map, item, {
+                    const items = Array.isArray(data.items) ? data.items : [];
+                    items.forEach(item => upsertConversationEntry(map, item, {
                         projectId: project.id,
                         projectTitle: project.title
                     }));
-                    const projectFirstPageOnly = firstPageOnly || Boolean(firstPageOnlyProjectIds && firstPageOnlyProjectIds.has(String(project.id)));
-                    cursor = projectFirstPageOnly ? null : (data.cursor || null);
+                    const overlap = knownProjectIds.has(String(project.id))
+                        && hasCachedListOverlap(items, options.knownEntries, entry => String(entry.projectId) === String(project.id));
+                    cursor = overlap ? null : (data.cursor || null);
                     fetched = true;
                 } while (cursor);
             } catch (err) {
@@ -1822,7 +1880,7 @@
     }
 
     async function listConversations(workspaceId, onUpdate = null) {
-        const cache = loadConversationListCache(workspaceId);
+        const cache = await hydrateConversationListCache(workspaceId);
         const map = cloneConversationEntryMap(cache.entries);
         const cacheComplete = isConversationListCacheComplete(cache, workspaceId);
         const cacheFresh = isConversationListCacheFresh(cache, workspaceId);
@@ -1848,52 +1906,30 @@
             && now - cache.rootUpdatedAt <= LIST_CACHE_MAX_AGE_MS;
         const projectCacheReusable = !workspaceId || (cache.projectUpdatedAt > 0
             && now - cache.projectUpdatedAt <= LIST_CACHE_MAX_AGE_MS);
-        const canIncrement = cacheComplete && rootCacheReusable && projectCacheReusable;
-
+        // Capture a stable boundary before the page observer sees our own list requests.
+        const knownEntries = rootCacheReusable || projectCacheReusable ? cloneConversationEntryMap(cache.entries) : null;
         let rootFetched = false;
         try {
             const headers = await getConversationListHeaders(workspaceId);
-            if (canIncrement) {
-                await fetchRootConversationPages(map, headers, true);
+            if (!cache.rootComplete || now - cache.rootUpdatedAt > LIST_CACHE_FRESH_MS) {
+                const known = rootCacheReusable && cache.rootComplete ? knownEntries : null;
+                await fetchRootConversationPages(map, headers, known);
                 rootFetched = true;
-                if (workspaceId && !isConversationListCacheFresh(cache, workspaceId, true)) {
-                    const projects = await getProjectSpaces(workspaceId, {
-                        conversationsPerGizmo: PROJECT_SIDEBAR_PREVIEW
-                    });
-                    const knownProjectIds = new Set(cache.projects.keys());
-                    addProjectPreviews(map, cache, projects, true);
-                    cache.projectComplete = await fetchProjectConversationPages(map, projects, headers, { allowPreviewFallback: true, firstPageOnlyProjectIds: knownProjectIds });
-                    cache.projectUpdatedAt = Date.now();
-                } else if (!workspaceId) {
-                    cache.projectComplete = true;
-                    cache.projectUpdatedAt = Date.now();
-                }
-                cache.entries = map;
                 cache.rootComplete = true;
                 cache.rootUpdatedAt = Date.now();
-                persistConversationListCache(workspaceId, cache);
-                const list = sortedConversationEntries(map);
-                emitConversationListUpdate(onUpdate, list, {
-                    source: 'api',
-                    complete: cache.rootComplete && (!workspaceId || cache.projectComplete),
-                    refreshing: false
-                });
-                return list;
             }
 
-            await fetchRootConversationPages(map, headers, false);
-            rootFetched = true;
-            cache.rootComplete = true;
-            cache.rootUpdatedAt = Date.now();
-
             let projectWarning = null;
-            if (workspaceId) {
+            if (workspaceId && !isConversationListCacheFresh(cache, workspaceId, true)) {
                 try {
                     const projects = await getProjectSpaces(workspaceId, {
                         conversationsPerGizmo: PROJECT_SIDEBAR_PREVIEW
                     });
+                    const knownProjectIds = cache.projectComplete && projectCacheReusable ? new Set(cache.projects.keys()) : null;
                     addProjectPreviews(map, cache, projects, true);
-                    const projectsComplete = await fetchProjectConversationPages(map, projects, headers, { allowPreviewFallback: true });
+                    const projectsComplete = await fetchProjectConversationPages(map, projects, headers, {
+                        allowPreviewFallback: true, knownProjectIds, knownEntries
+                    });
                     cache.projectComplete = projectsComplete;
                     cache.projectUpdatedAt = Date.now();
                     if (!projectsComplete) projectWarning = t('status.projectPartial');
@@ -1902,13 +1938,13 @@
                     projectWarning = err.message;
                     console.warn('[ChatGPT Exporter] 项目列表补充失败:', err);
                 }
-            } else {
+            } else if (!workspaceId) {
                 cache.projectComplete = true;
                 cache.projectUpdatedAt = Date.now();
             }
 
             cache.entries = map;
-            persistConversationListCache(workspaceId, cache);
+            await persistConversationListCache(workspaceId, cache);
             const list = sortedConversationEntries(map);
             emitConversationListUpdate(onUpdate, list, {
                 source: 'api',
@@ -1924,7 +1960,7 @@
                     cache.entries = map;
                     cache.rootComplete = true;
                     cache.rootUpdatedAt = Date.now();
-                    persistConversationListCache(workspaceId, cache);
+                    await persistConversationListCache(workspaceId, cache);
                 }
                 emitConversationListUpdate(onUpdate, list, {
                     source: 'local',
@@ -1940,7 +1976,7 @@
 
     async function listProjectSpaceConversations(workspaceId, onUpdate = null) {
         const resolvedWorkspaceId = resolveWorkspaceId(workspaceId);
-        const cache = loadConversationListCache(resolvedWorkspaceId);
+        const cache = await hydrateConversationListCache(resolvedWorkspaceId);
         const cachedProjects = cloneConversationEntryMap(cache.entries, entry => Boolean(entry.projectId));
         const cachedList = sortedConversationEntries(cachedProjects, true);
         const cacheComplete = isConversationListCacheComplete(cache, resolvedWorkspaceId, true);
@@ -1974,13 +2010,15 @@
                 const map = cloneConversationEntryMap(cachedProjects);
                 const knownProjectIds = new Set(cache.projects.keys());
                 addProjectPreviews(map, cache, projects);
-                const projectsComplete = await fetchProjectConversationPages(map, projects, headers, { allowPreviewFallback: true, firstPageOnlyProjectIds: knownProjectIds });
+                const projectsComplete = await fetchProjectConversationPages(map, projects, headers, {
+                    allowPreviewFallback: true, knownProjectIds, knownEntries: cachedProjects
+                });
                 const combined = cloneConversationEntryMap(cache.entries, entry => !entry.projectId);
                 map.forEach((entry, id) => combined.set(id, entry));
                 cache.entries = combined;
                 cache.projectComplete = projectsComplete;
                 cache.projectUpdatedAt = Date.now();
-                persistConversationListCache(resolvedWorkspaceId, cache);
+                await persistConversationListCache(resolvedWorkspaceId, cache);
                 const list = sortedConversationEntries(map, true);
                 emitConversationListUpdate(onUpdate, list, {
                     source: 'api',
@@ -2002,7 +2040,7 @@
             cache.entries = combined;
             cache.projectComplete = projectsComplete;
             cache.projectUpdatedAt = Date.now();
-            persistConversationListCache(resolvedWorkspaceId, cache);
+            await persistConversationListCache(resolvedWorkspaceId, cache);
             const list = sortedConversationEntries(map, true);
             emitConversationListUpdate(onUpdate, list, {
                 source: 'api',

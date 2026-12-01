@@ -1,7 +1,9 @@
 'use strict';
 
 const { marked } = require('marked');
+const katex = require('katex');
 const sanitizeHtml = require('sanitize-html');
+const { expandDILTemplate } = require('./dil-template');
 
 const KNOWN_TAGS = new Set([
   'row', 'col', 'box', 'grid', 'grid-item', 'flow', 'flow-item', 'card',
@@ -10,8 +12,12 @@ const KNOWN_TAGS = new Set([
   'label', 'badge', 'bold', 'italic', 'underline', 'strikethrough', 'math',
   'code', 'icon', 'favicon', 'AsyncImage', 'AsyncImageGroup', 'AsyncVideo', 'AppBlock', 'Entity', 'Link',
   'Cite', 'CodeCite', 'FileCite', 'Chart', 'MapWidgetV2', 'CodeBlock',
-  'WritingBlock', 'FollowUp', 'FollowUpPillGroup', 'escape'
+  'WritingBlock', 'FollowUp', 'FollowUpPillGroup', 'escape',
+  'segmented-control', 'radio-group', 'radio', 'checkbox', 'button'
 ]);
+
+const INLINE_TAGS = new Set(['text', 'title', 'caption', 'label', 'badge', 'bold', 'italic', 'underline',
+  'strikethrough', 'Link', 'button', 'FollowUp']);
 
 function addText(parent, value) {
   if (!value) return;
@@ -668,14 +674,17 @@ function renderChart(attributes) {
   for (let tick = 0; tick <= 4; tick += 1) {
     const y = top + tick * plotHeight / 4;
     svg.push('<line x1="' + left + '" y1="' + y + '" x2="' + (width - right) + '" y2="' + y + '" stroke="currentColor" opacity=".12"/>');
+    const value = max - tick * span / 4;
+    svg.push('<text x="' + (left - 7) + '" y="' + (y + 4) + '" text-anchor="end">' + Number(value.toPrecision(3)) + '</text>');
   }
 
   if (chartType === 'line') {
+    const xAt = index => left + (data.length <= 1 ? plotWidth / 2 : index * plotWidth / (data.length - 1));
     series.forEach((item, seriesIndex) => {
       const points = data.map((row, index) => {
         const value = Number(row[item.dataKey]);
         if (!Number.isFinite(value)) return null;
-        const x = left + (data.length <= 1 ? plotWidth / 2 : index * plotWidth / (data.length - 1));
+        const x = xAt(index);
         const y = top + ((max - value) / span) * plotHeight;
         return [x, y];
       }).filter(Boolean);
@@ -686,6 +695,11 @@ function renderChart(attributes) {
           (0.9 - seriesIndex * 0.12) + '"/>'));
       }
     });
+    data.forEach((row, index) => {
+      if (index % Math.ceil(data.length / 8) !== 0) return;
+      svg.push('<text x="' + xAt(index) + '" y="' + (height - 24) + '" text-anchor="middle">' +
+        escapeHtml(String(row[xKey] ?? '').slice(0, 14)) + '</text>');
+    });
   } else if (chartType === 'scatter') {
     const xValues = data.map((row, index) => {
       const value = Number(row[xKey]);
@@ -693,6 +707,11 @@ function renderChart(attributes) {
     });
     const xMin = Math.min(...xValues), xMax = Math.max(...xValues);
     const xSpan = Math.max(1, xMax - xMin);
+    for (let tick = 0; tick <= 4; tick += 1) {
+      const x = left + tick * plotWidth / 4;
+      const value = xMin + tick * xSpan / 4;
+      svg.push('<text x="' + x + '" y="' + (height - 24) + '" text-anchor="middle">' + Number(value.toPrecision(3)) + '</text>');
+    }
     data.forEach((row, index) => {
       series.forEach((item, seriesIndex) => {
         const value = Number(row[item.dataKey]);
@@ -725,7 +744,7 @@ function renderChart(attributes) {
   svg.push('</svg>');
   return svg.join('');
 }
-function renderMarkdown(source) {
+function renderMarkdown(source, inline = false) {
   const renderer = new marked.Renderer();
   renderer.code = function (token) {
     const language = String(token.lang || '').toLowerCase().trim();
@@ -746,16 +765,40 @@ function renderMarkdown(source) {
     }
     return '<span class="external-image-placeholder">' + alt + '</span>';
   };
-  const html = marked.parse(String(source || ''), { gfm: true, breaks: true, renderer });
+  const text = String(source || '');
+  const config = { gfm: true, breaks: true, renderer };
+  const html = inline ? marked.parseInline(text, config) : marked.parse(text, config);
   return sanitizeMarkdown(html);
 }
 
 function renderElement(node, options) {
   const attributes = node.attributes || {};
-  const children = renderNodes(node.children, options);
   const name = node.name;
+  const children = renderNodes(node.children, options, INLINE_TAGS.has(name));
   const childText = textContent(node.children);
 
+  if (name === 'segmented-control') {
+    const choices = Array.isArray(attributes.options) ? attributes.options : [];
+    return '<div class="dil-segmented" aria-label="归档界面选项（只读）">' + choices.map(choice => {
+      const label = choice?.label || choice?.value;
+      return label ? '<span' + (choice.value === attributes.value ? ' aria-current="true"' : '') +
+        '>' + escapeHtml(label) + '</span>' : '';
+    }).join('') + '</div>';
+  }
+  if (name === 'radio-group') {
+    const groupOptions = { ...options, selectedRadio: attributes.value };
+    return '<div class="dil-radio-group">' + renderNodes(node.children, groupOptions) + '</div>';
+  }
+  if (name === 'radio' || name === 'checkbox') {
+    const selected = name === 'radio' ? attributes.value === options.selectedRadio : attributes.checked === true;
+    return '<div class="dil-choice"><input type="' + name + '" disabled' + (selected ? ' checked' : '') +
+      ' aria-label="' + escapeHtml(attributes.label || childText.trim().slice(0, 100) || '归档选项') +
+      '"><div>' + (children || escapeHtml(attributes.label || '')) + '</div></div>';
+  }
+  if (name === 'button') {
+    return '<button type="button" class="dil-button" disabled>' +
+      (children || escapeHtml(attributes.label || '')) + '</button>';
+  }
   if (name === 'row' || name === 'flow') {
     const gap = safeSpacing(attributes.gap);
     const rowGap = safeSpacing(attributes.rowGap);
@@ -904,7 +947,13 @@ function renderElement(node, options) {
   if (name === 'underline') return '<u>' + children + '</u>';
   if (name === 'strikethrough') return '<del>' + children + '</del>';
   if (name === 'code') return '<code>' + escapeHtml(childText) + '</code>';
-  if (name === 'math') return '<span class="dil-math">' + escapeHtml(childText) + '</span>';
+  if (name === 'math') {
+    const formula = String(attributes.value || childText).trim();
+    if (formula.length > 4_000) return '<code>' + escapeHtml(formula) + '</code>';
+    return '<span class="dil-math">' + katex.renderToString(formula, {
+      output: 'mathml', throwOnError: false, maxExpand: 200, maxSize: 10, trust: false
+    }) + '</span>';
+  }
   if (name === 'icon' || name === 'favicon') {
     return '<span class="dil-icon" aria-label="' + escapeHtml(attributes.name || attributes.alt || '') + '">' +
       escapeHtml(attributes.name || attributes.alt || '•') + '</span>';
@@ -957,6 +1006,9 @@ function renderElement(node, options) {
       escapeHtml(childText) + '</code></pre></div>';
   }
   if (name === 'AsyncImageGroup') {
+    if (node.children.some(child => child.type === 'element')) {
+      return '<div class="dil-image-group">' + children + '</div>';
+    }
     const query = String(attributes.query || '图片组');
     return '<div class="dil-image-placeholder"><span>▧</span><div><strong>图片组</strong><small>' + escapeHtml(query) + '</small></div></div>';
   }
@@ -988,15 +1040,21 @@ function renderElement(node, options) {
   return '<div class="dil-unknown"><small>' + escapeHtml(name) + '</small>' + children + '</div>';
 }
 
-function renderNodes(nodes, options) {
+function renderNodes(nodes, options, inline = false) {
   return (nodes || []).map(node => {
-    if (node.type === 'text') return renderMarkdown(node.value);
+    if (node.type === 'text') return inline || node.value.trim() ? renderMarkdown(node.value, inline) : '';
     return renderElement(node, options);
   }).join('');
 }
 
 function renderRichContent(source, options = {}) {
-  return renderNodes(parseDIL(source).children, options);
+  const text = String(source || '');
+  const expanded = expandDILTemplate(text, readExpression, findTagEnd);
+  if (expanded === null) {
+    return '<details class="dil-app-block"><summary>此交互模板无法静态预览 · 查看原始内容</summary><pre><code>' +
+      escapeHtml(text) + '</code></pre></details>';
+  }
+  return renderNodes(parseDIL(expanded).children, options);
 }
 
 module.exports = {
@@ -1005,5 +1063,6 @@ module.exports = {
   renderMarkdown,
   renderMermaid,
   renderChart,
-  safeUrl
+  safeUrl,
+  componentTags: [...KNOWN_TAGS]
 };

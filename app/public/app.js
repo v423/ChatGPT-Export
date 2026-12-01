@@ -98,8 +98,7 @@
       return '<button class="conversation-item' + active + '" type="button" data-id="' + escapeHtml(item.id) + '">' +
         '<span class="conversation-item-title">' + escapeHtml(item.title || '未命名对话') + '</span>' +
         '<span class="conversation-item-meta">' + project +
-        '<span>' + formatDate(item.updated_at) + '</span>' +
-        '<span>' + (Number(item.message_count) || 0) + ' 条消息</span></span>' +
+        '<span>' + formatDate(item.updated_at) + '</span></span>' +
         '</button>';
     }).join('');
   }
@@ -146,9 +145,8 @@
         message.role === 'user' ? 'user' : 'system';
       const roleLabel = message.role === 'assistant' ? 'ChatGPT' :
         message.role === 'user' ? '你' : (message.authorName || message.role || '消息');
-      const channel = message.channel ? '<span class="message-channel">' + escapeHtml(message.channel) + '</span>' : '';
       return '<article class="message message-' + role + '" data-sequence="' + message.sequence + '">' +
-        '<header class="message-header"><strong>' + escapeHtml(roleLabel) + '</strong>' + channel +
+        '<header class="message-header"><strong>' + escapeHtml(roleLabel) + '</strong>' +
         '<time>' + formatDate(message.createdAt) + '</time></header>' +
         '<div class="message-content">' + (message.contentHtml || '') + '</div>' +
         '</article>';

@@ -97,7 +97,7 @@ chatgpt_personal_backup_2026-06-26.zip
 
 `server/` 提供本地 HTTP API、SQLite 数据库和 ZIP 导入器。ZIP 按条目逐个读取，并由 worker thread 执行解压和数据库写入；会话原始 JSON 以 gzip BLOB 保存，消息按序号分页读取，避免普通查询加载原始大 BLOB。FTS5 用于全文搜索，中文子串搜索使用 LIKE 回退。图片与附件以 SHA-256 内容寻址存放在本地文件目录。`app/public/` 只请求会话列表页和当前会话消息页。
 
-**Windows x64 便携版：** 登录 GitHub 后，从 [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) 最近一次成功运行的 Artifacts 区域下载 ZIP。完整解压后双击 `Start-ChatGPT-Archive.cmd`，用浏览器打开窗口中显示的地址。无需安装 Node.js；导入数据默认保存在解压目录的 `data/` 下。
+**Windows x64 便携版：** 登录 GitHub 后，从 [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) 最近一次成功运行的 Artifacts 区域下载 ZIP。完整解压后双击 `ChatGPT Archive.exe`。Tauri 桌面窗口使用系统的 WebView2 和包内的 Node.js 阅读器；数据默认保存在 `%LOCALAPPDATA%\io.github.v423.chatgpt-archive`。如 EXE 旁已有旧版的 `data/` 数据库，会继续使用它。
 
 ### 旧版静态阅读器
 
@@ -107,6 +107,8 @@ chatgpt_personal_backup_2026-06-26.zip
 
 `test/` 包含用户脚本安全检查、DIL 解析/渲染测试、SQLite 数据库/ZIP 导入测试，以及本地 HTTP API、分页、中文搜索和附件安全测试。运行 `npm run verify` 可执行完整检查。
 
+启动开发版阅读器后，可打开[可视化组件测试页](http://127.0.0.1:4317/component-lab)，用正式阅读器的渲染器和样式查看支持的组件。
+
 ## 隐私与安全
 
 - 导出过程完全在本地浏览器中完成，本项目不会将任何对话内容发送至第三方。
@@ -114,7 +116,7 @@ chatgpt_personal_backup_2026-06-26.zip
 - 导出器不会向无关第三方服务发送会话内容、访问令牌或附件。跨域资源下载仅允许 OpenAI 自有域名，且不携带 Cookie、Authorization 或 Referer。
 - 新版阅读器不会自动加载远程图片，原始 HTML 中的外链图片也会移除 src；只有本地资源才会显示。
 - HTML、SVG、脚本和文档附件通过下载方式提供，避免在本地阅读器同源环境中直接执行。
-- 对话选择器仅在当前标签页的 `sessionStorage` 中缓存列表元数据（ID、标题、时间、归档状态和项目名称），最长保留 7 天。完整列表会优先直接复用，再通过少量 API 请求增量更新；缓存不包含消息正文或访问令牌。
+- 对话选择器将列表元数据（ID、标题、时间、归档状态和项目名称）按登录账号及工作空间保存在 IndexedDB。加载时先显示缓存，再增量更新；缓存不包含消息正文或访问令牌。
 - 新版 Node.js 阅读器默认仅监听 `127.0.0.1`，导入数据保存在本地 SQLite 与资源目录，不会自动发送至远程服务。
 - 旧版静态阅读器的导入内容仍存储于当前浏览器 IndexedDB。
 

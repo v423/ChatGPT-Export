@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { IDBFactory } = require('fake-indexeddb');
 
 let script = fs.readFileSync('Tampermonkey.js', 'utf8');
 const testExport = `
@@ -21,7 +22,10 @@ const testExport = `
         upsertConversationEntry,
         getConversationCacheKey,
         loadConversationListCache,
+        hydrateConversationListCache,
+        openConversationListDb,
         persistConversationListCache,
+        fetchRootConversationPages,
         clearConversationListCacheMemory,
         captureConversationListResponse,
         isConversationListCacheComplete,
@@ -68,13 +72,6 @@ Object.assign(window, {
   ChatGPTExporter: {},
 });
 
-const sessionValues = new Map();
-const sessionStorage = {
-  getItem(key) { return sessionValues.has(key) ? sessionValues.get(key) : null; },
-  setItem(key, value) { sessionValues.set(key, String(value)); },
-  removeItem(key) { sessionValues.delete(key); },
-};
-
 const sandbox = {
   window,
   document,
@@ -84,7 +81,11 @@ const sandbox = {
   URL,
   Request,
   location: new URL('https://chatgpt.com/'),
-  sessionStorage,
+  indexedDB: new IDBFactory(),
+  async fetch(url) {
+    assert.match(url, /^\/api\/auth\/session/);
+    return { ok: true, json: async () => ({ accessToken: 'secret-token', user: { id: 'test-user' } }) };
+  },
   console,
   setTimeout() {},
   alert() {},
@@ -277,37 +278,7 @@ assert.equal(incompleteIntegrity.missing_child_ids[0].missing_child_id, 'missing
 
 console.log('filename helpers ok');
 
-// Conversation-list cache stores metadata only and is scoped by workspace.
-helpers.clearConversationListCacheMemory();
-const personalKey = helpers.getConversationCacheKey(null);
-assert.match(personalKey, /personal$/);
-const cache = helpers.loadConversationListCache(null);
-helpers.upsertConversationEntry(cache.entries, {
-  id: 'chat-1',
-  title: 'Local title',
-  create_time: 1700000000,
-  update_time: 1700000100,
-}, { is_archived: false });
-cache.rootComplete = true;
-cache.projectComplete = true;
-cache.rootUpdatedAt = Date.now();
-cache.projectUpdatedAt = Date.now();
-helpers.persistConversationListCache(null, cache);
-
-const persisted = sessionValues.get(personalKey);
-assert.ok(persisted, 'conversation metadata should be cached in sessionStorage');
-assert.doesNotMatch(persisted, /accessToken|secret-token|message body/i, 'cache must not contain tokens or message content');
-helpers.clearConversationListCacheMemory();
-const restored = helpers.loadConversationListCache(null);
-assert.equal(restored.entries.get('chat-1').title, 'Local title');
-assert.equal(helpers.isConversationListCacheComplete(restored, null), true);
-assert.equal(helpers.isConversationListCacheFresh(restored, null), true);
-
-// Workspace caches must not be mixed with personal conversations.
-assert.notEqual(helpers.getConversationCacheKey('ws-123'), personalKey);
-
 // Captured app responses contribute list metadata and do not mark a partial page complete.
-sessionValues.delete(personalKey);
 helpers.clearConversationListCacheMemory();
 const listUrl = new URL('https://chatgpt.com/backend-api/conversations?offset=0&limit=100&order=updated');
 helpers.captureConversationListResponse(listUrl, null, {
@@ -333,6 +304,55 @@ helpers.captureConversationListResponse(sidebarUrl, 'ws-123', {
 });
 const workspaceCache = helpers.loadConversationListCache('ws-123');
 assert.equal(workspaceCache.entries.get('project-chat-1').projectTitle, 'Project One');
+
+async function verifyPersistentCache() {
+  const cache = await helpers.hydrateConversationListCache(null);
+  const personalKey = helpers.getConversationCacheKey(null);
+  assert.equal(personalKey, 'test-user:personal');
+  assert.notEqual(helpers.getConversationCacheKey('ws-123'), personalKey);
+  helpers.upsertConversationEntry(cache.entries, {
+    id: 'chat-1', title: 'Local title', update_time: 1700000100,
+    extra: 'message body'
+  });
+  cache.rootComplete = true;
+  cache.projectComplete = true;
+  cache.rootUpdatedAt = Date.now();
+  cache.projectUpdatedAt = Date.now();
+  await helpers.persistConversationListCache(null, cache);
+  const db = await helpers.openConversationListDb();
+  const persisted = await new Promise(resolve => {
+    const request = db.transaction('lists').objectStore('lists').get(personalKey);
+    request.onsuccess = () => resolve(request.result);
+  });
+  assert.ok(persisted, 'conversation metadata should be cached in IndexedDB');
+  assert.doesNotMatch(JSON.stringify(persisted), /accessToken|secret-token|message body/i);
+  helpers.clearConversationListCacheMemory();
+  const restored = await helpers.hydrateConversationListCache(null);
+  assert.equal(restored.entries.get('chat-1').title, 'Local title');
+  assert.equal(helpers.isConversationListCacheFresh(restored, null), true);
+  assert.equal((await helpers.hydrateConversationListCache('ws-abc')).entries.size, 0);
+
+  const offsets = [];
+  sandbox.fetch = async url => {
+    const params = new URL(url, 'https://chatgpt.com').searchParams;
+    if (params.has('is_archived')) return { ok: true, json: async () => ({ items: [] }) };
+    const offset = Number(params.get('offset'));
+    offsets.push(offset);
+    assert.ok(offset < 2, 'refresh must stop at the first page overlapping the cache');
+    const item = offset === 0 ? { id: 'new', title: 'New', update_time: 1700000200 } :
+      { id: 'chat-1', title: 'Local title', update_time: 1700000100 };
+    return { ok: true, json: async () => ({ items: [item], has_more: true }) };
+  };
+  const refreshed = new Map();
+  await helpers.fetchRootConversationPages(refreshed, {}, restored.entries);
+  assert.deepEqual(offsets, [0, 1]);
+  assert.equal(refreshed.get('new').title, 'New');
+}
+
+verifyPersistentCache().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
 
 // Project list fan-out is bounded instead of firing every project's requests at once.
 (async () => {

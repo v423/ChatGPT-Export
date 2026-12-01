@@ -125,7 +125,7 @@ function extractMessages(data) {
       sequence,
       role: String(message.author?.role || 'unknown'),
       authorName: message.author?.name ? String(message.author.name) : null,
-      channel: metadata.channel ? String(metadata.channel) : (metadata.message_type ? String(metadata.message_type) : null),
+      channel: message.channel || metadata.channel || metadata.message_type || null,
       recipient: message.recipient ? String(message.recipient) : null,
       createdAt: normalizeTimestamp(message.create_time),
       updatedAt: normalizeTimestamp(message.update_time),

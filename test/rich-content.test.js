@@ -1,7 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { parseDIL, renderRichContent, renderMermaid } = require('../server/rich-content');
+const { parseDIL, renderRichContent, renderMermaid, componentTags } = require('../server/rich-content');
+const { cases } = require('../server/component-lab');
 
 const sample = [
   '<row align="start" gap={3}>',
@@ -95,5 +96,29 @@ assert.match(grid, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
 assert.match(grid, /row-gap:8px/);
 assert.match(grid, /column-gap:16px/);
 assert.match(grid, /grid-column:span 2/);
+
+const template = [
+  '{@body const [view, setView] = DIL.useState("grid")}',
+  '<segmented-control options={[{label:"Grid",value:"grid"},{label:"List",value:"list"}]} value={view} onChange={setView}/>',
+  '{#if view==="grid"}<grid columns={2}>',
+  '{#each [{name:"Build",color:"#16a34a"},{name:"Review",color:"#d97706"}] as task,i}',
+  '<grid-item><text color={task.color}>{i}: {task.name}</text></grid-item>',
+  '{/each}</grid>{:else}<text>Wrong branch</text>{/if}'
+].join('\n');
+const preview = renderRichContent(template);
+assert.match(preview, /dil-segmented/);
+assert.match(preview, /0: Build/);
+assert.match(preview, /1: Review/);
+assert.match(preview, /color:#16a34a/);
+assert.doesNotMatch(preview, /Wrong branch|\{@body|\{#each|\{task\.name\}|<span[^>]*>\s*<p/);
+assert.match(renderRichContent('<math>x^2</math>'), /<math[ >]/);
+
+const covered = new Set();
+function visit(node) {
+  if (node.type === 'element') covered.add(node.name);
+  node.children?.forEach(visit);
+}
+for (const [, , sample] of cases) visit(parseDIL(sample));
+assert.deepEqual(componentTags.filter(tag => !covered.has(tag)), []);
 
 console.log('Rich content tests passed.');

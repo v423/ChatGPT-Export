@@ -7,7 +7,7 @@
   "type": "commonjs",
   "private": false,
   "scripts": {
-    "check": "node --check Tampermonkey.js && node --check server/db.js && node --check server/chatgpt.js && node --check server/rich-content.js && node --check server/importer.js && node --check server/index.js && node --check server/cli.js && node --check server/import-worker.js && node --check app/public/app.js",
+    "check": "node --check Tampermonkey.js && node --check server/db.js && node --check server/chatgpt.js && node --check server/rich-content.js && node --check server/dil-template.js && node --check server/component-lab.js && node --check server/importer.js && node --check server/index.js && node --check server/cli.js && node --check server/import-worker.js && node --check server/desktop.js && node --check app/public/app.js",
     "start": "node server/index.js",
     "import": "node server/cli.js import",
     "stats": "node server/cli.js stats",
@@ -38,11 +38,16 @@
     "node": ">=20.11"
   },
   "dependencies": {
+    "acorn": "^8.19.0",
     "better-sqlite3": "^12.2.0",
+    "katex": "^0.16.47",
     "marked": "^15.0.12",
     "mime-types": "^2.1.35",
     "sanitize-html": "^2.17.0",
     "yauzl": "^3.2.0",
     "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.8"
   }
 }

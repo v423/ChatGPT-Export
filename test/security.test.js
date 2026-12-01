@@ -35,12 +35,12 @@ assert.match(archiveReader, /state\.printing \|\| state\.loadingOlder/, 'PDF pre
 assert.match(archiveReader, /state\.printing = true;[\s\S]{0,200}el\('loadOlderButton'\)\.disabled = true;/, 'manual pagination must be disabled while PDF export is preparing');
 
 const captureStart = tm.indexOf('(function captureWorkspaceIdsAndLocalLists()');
-const captureEnd = tm.indexOf('async function ensureAccessToken()', captureStart);
+const captureEnd = tm.indexOf('async function ensureAccessToken(', captureStart);
 assert.ok(captureStart >= 0 && captureEnd > captureStart, 'workspace observer should exist');
 const captureBlock = tm.slice(captureStart, captureEnd);
 assert.match(captureBlock, /ChatGPT-Account-Id/, 'workspace observer should read the workspace header');
 assert.doesNotMatch(captureBlock, /headers\.get\(['"]Authorization['"]\)|tryCaptureToken/, 'workspace observer must not inspect authorization headers');
-assert.match(tm, /firstPageOnlyProjectIds/, 'warm project caches should refresh only the newest page for previously indexed projects');
+assert.match(tm, /hasCachedListOverlap/, 'warm conversation lists stop when they reach cached entries');
 assert.match(tm, /mappingKeys\.forEach\(nodeId => \{\s*if \(!visited\.has\(nodeId\)\) traverse\(nodeId\);\s*\}\);/, 'Markdown export should include orphan mapping nodes');
 assert.doesNotMatch(tm, /node\.children\.forEach\(childId => traverse\(childId\)\)/, 'Markdown traversal must not recurse deeply');
 

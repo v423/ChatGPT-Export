@@ -84,7 +84,7 @@ chatgpt_personal_backup_2026-06-26.zip
 
 `server/` 提供本機 HTTP API、SQLite 資料庫與 ZIP 匯入器。ZIP 逐項串流讀取，並由 worker thread 執行解壓與資料庫寫入；原始對話 JSON 以 gzip BLOB 保存，訊息依序號分頁讀取。FTS5 用於全文搜尋，中文子字串搜尋則使用 LIKE 回退。圖片與附件以 SHA-256 內容尋址儲存於本機資料夾。
 
-**Windows x64 可攜版：** 登入 GitHub 後，從 [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) 最近一次成功執行的 Artifacts 區域下載 ZIP。完整解壓縮後，按兩下 `Start-ChatGPT-Archive.cmd`，在瀏覽器中開啟視窗內顯示的網址。無須安裝 Node.js；匯入資料預設儲存在解壓縮資料夾的 `data/` 內。
+**Windows x64 可攜版：** 登入 GitHub 後，從 [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) 最近一次成功執行的 Artifacts 區域下載 ZIP。完整解壓縮後按兩下 `ChatGPT Archive.exe`。Tauri 桌面視窗使用系統的 WebView2 與包內的 Node.js 閱讀器；資料預設儲存在 `%LOCALAPPDATA%\io.github.v423.chatgpt-archive`，或繼續使用 EXE 旁既有的 `data/` 資料庫。
 
 ### 舊版靜態閱讀器
 
@@ -94,6 +94,8 @@ chatgpt_personal_backup_2026-06-26.zip
 
 `test/` 包含使用者指令碼安全檢查、DIL 解析/渲染測試、SQLite 資料庫與 ZIP 匯入測試，以及本機 HTTP API、分頁、中文搜尋和附件安全測試。執行 `npm run verify` 可進行完整檢查。
 
+啟動開發版閱讀器後，可開啟[視覺元件測試頁](http://127.0.0.1:4317/component-lab)，以正式閱讀器的渲染器和樣式檢查支援的元件。
+
 ## 隱私與安全
 
 - 匯出過程完全在本機瀏覽器中完成，本專案不會將任何對話內容傳送至第三方。
@@ -102,7 +104,7 @@ chatgpt_personal_backup_2026-06-26.zip
 - 新版閱讀器不會自動載入遠端圖片，原始 HTML 中的外部圖片 src 也會移除；只有本機資源會顯示。
 - HTML、SVG、腳本與文件附件以下載方式提供，避免在本機閱讀器同源環境中直接執行。
 - Node.js 閱讀器預設只監聽 `127.0.0.1`，資料保存在本機 SQLite 與資源資料夾。
-- 對話選擇器僅在目前分頁的 `sessionStorage` 中快取列表中繼資料（ID、標題、時間、封存狀態和專案名稱），最長保留 7 天。完整列表會優先直接重用，再透過少量 API 要求增量更新；快取不包含訊息本文或存取權杖。
+- 對話選擇器依登入帳號及工作區，將清單中繼資料（ID、標題、時間、封存狀態和專案名稱）存入 IndexedDB。載入時先顯示快取，再增量更新；快取不包含訊息本文或存取權杖。
 - 新版 Node.js 閱讀器將匯入資料儲存於本機 SQLite 與資源資料夾；舊版靜態閱讀器仍使用目前瀏覽器的 IndexedDB。
 
 ## 相依完整性

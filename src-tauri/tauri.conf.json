@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ChatGPT Archive",
+  "version": "2.0.0",
+  "identifier": "io.github.v423.chatgpt-archive",
+  "build": {
+    "frontendDist": "../app/public"
+  },
+  "app": {
+    "windows": []
+  }
+}

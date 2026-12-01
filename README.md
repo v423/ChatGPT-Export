@@ -83,7 +83,7 @@ Conversation-level `.json` files retain the raw ChatGPT API payload unchanged. `
 
 `server/` provides the local HTTP API, SQLite database, and streaming ZIP importer. Raw conversation JSON is gzip-compressed in SQLite; messages are normalized and paginated; FTS5 supports full-text search, with a LIKE fallback for CJK substring search. Images and attachments are stored by SHA-256 in a local asset directory. The lightweight `app/public/` frontend requests only conversation and message pages.
 
-**Windows x64 portable:** Sign in to GitHub and download the ZIP from Artifacts on the latest successful [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) run. Extract it, double-click `Start-ChatGPT-Archive.cmd`, and open the address shown in the window. Node.js is included; imported data is stored in `data/` next to the launcher by default.
+**Windows x64 portable:** Sign in to GitHub and download the ZIP from Artifacts on the latest successful [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) run. Extract the entire ZIP and double-click `ChatGPT Archive.exe`. The Tauri window uses the bundled Node.js reader and Windows WebView2. Data is stored in `%LOCALAPPDATA%\io.github.v423.chatgpt-archive` or an existing `data/` beside the executable.
 
 ### Legacy Static Reader
 
@@ -93,6 +93,8 @@ Conversation-level `.json` files retain the raw ChatGPT API payload unchanged. `
 
 The `test/` directory covers userscript security and archive helpers, DIL parsing/rendering, SQLite schema and ZIP import, plus the local HTTP API, pagination, CJK search, and attachment delivery.
 
+Open [the component lab](http://127.0.0.1:4317/component-lab) while the development reader is running to check the supported visual components using production rendering and styles.
+
 ## Privacy And Security
 
 - The export process runs entirely in your local browser; this project does not send any conversation content to a third party.
@@ -101,7 +103,7 @@ The `test/` directory covers userscript security and archive helpers, DIL parsin
 - The new reader does not automatically load remote images, including raw HTML image tags; remote src values are removed.
 - HTML, SVG, scripts, and document attachments are served as downloads rather than rendered inline in the local reader.
 - The Node.js reader binds to 127.0.0.1 by default and stores data in local SQLite and asset files.
-- The conversation picker keeps only list metadata (IDs, titles, timestamps, archive state, and project labels) in the current tab's `sessionStorage` for up to 7 days. Complete lists are reused immediately and refreshed incrementally; message bodies and access tokens are never stored in this cache.
+- The conversation picker keeps only list metadata (IDs, titles, timestamps, archive state, and project labels) in IndexedDB, scoped by signed-in account and workspace. Cached results are reused before the incremental refresh; message bodies and access tokens are never stored in this cache.
 - The Node.js reader stores imports in local SQLite and the local asset directory; the legacy static reader continues to use browser IndexedDB. Neither reader uploads conversation data to a remote service by default.
 
 ## Dependency Integrity

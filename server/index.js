@@ -12,6 +12,7 @@ const mime = require('mime-types');
 const { openDatabase } = require('./db');
 const { importZipFile } = require('./importer');
 const { renderRichContent } = require('./rich-content');
+const { renderComponentLab } = require('./component-lab');
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024 * 1024;
 const DEFAULT_PAGE_SIZE = 50;
@@ -48,11 +49,44 @@ function makeFtsQuery(value) {
 }
 
 function readSources(metadata) {
-  if (!metadata || typeof metadata !== 'object') return [];
-  if (Array.isArray(metadata.content_references)) return metadata.content_references;
-  if (Array.isArray(metadata.contentReferences)) return metadata.contentReferences;
-  if (Array.isArray(metadata.citations)) return metadata.citations;
-  return [];
+  return [metadata.content_references, metadata.contentReferences, metadata.citations].find(Array.isArray) || [];
+}
+
+function citationId(ref) {
+  if (typeof ref === 'string') return /^turn\d+[a-z]+\d+$/i.test(ref) ? ref : null;
+  if (!Number.isInteger(ref?.turn_index) || !Number.isInteger(ref.ref_index) ||
+      !/^[a-z]+$/i.test(ref.ref_type || '')) return null;
+  return 'turn' + ref.turn_index + ref.ref_type + ref.ref_index;
+}
+
+function prepareCitations(text, metadata) {
+  const sources = [];
+  for (const reference of readSources(metadata)) {
+    if (!reference || typeof reference !== 'object') continue;
+    sources.push(reference);
+    const items = [reference.items, reference.sources, reference.fallback_items]
+      .flatMap(list => Array.isArray(list) ? list : []);
+    for (const item of items) {
+      if (!item?.url) continue;
+      for (const ref of Array.isArray(item.refs) ? item.refs : []) {
+        const id = citationId(ref);
+        if (id) sources.push({ ...item, id });
+      }
+    }
+    const original = reference.matched_text;
+    if (typeof original !== 'string' || !/^\uE200[^\uE201]*\uE201$/u.test(original)) continue;
+    if (reference.type === 'hidden') {
+      text = text.replaceAll(original, '');
+    } else if (original.startsWith('\uE200cite')) {
+      const ids = original.slice(1, -1).split('\uE202').slice(1).map(citationId).filter(Boolean);
+      const preferred = items.find(item => item?.url);
+      for (const id of ids) {
+        if (preferred && !sources.some(source => source.id === id)) sources.push({ ...preferred, id });
+      }
+      if (ids.length) text = text.replaceAll(original, '<Cite refs={' + JSON.stringify(ids) + '}/>');
+    }
+  }
+  return { text, sources };
 }
 
 function normalizedAssetName(value) {
@@ -96,8 +130,9 @@ function getConversationAssets(db, conversation) {
 
 function renderMessageRow(message, assets) {
   let metadata = {};
-  try { metadata = JSON.parse(message.metadata_json || '{}'); } catch (_) {}
+  try { metadata = JSON.parse(message.metadata_json || '{}') || {}; } catch (_) {}
   const content = replaceAssetMarkers(message.content_text, assets);
+  const citations = prepareCitations(content, metadata);
   return {
     id: message.message_id,
     sequence: message.sequence,
@@ -105,35 +140,45 @@ function renderMessageRow(message, assets) {
     authorName: message.author_name,
     channel: message.channel,
     createdAt: message.created_at,
-    contentHtml: renderRichContent(content, { sources: readSources(metadata), assets })
+    contentHtml: renderRichContent(citations.text, { sources: citations.sources, assets })
   };
 }
 
-function getMessagePage(db, conversation, params) {
+// Raw archives and the SQLite index also retain branches, tools, and internal records.
+const VISIBLE_MESSAGE = `
+  m.role IN ('user', 'assistant')
+  AND COALESCE(NULLIF(m.recipient, ''), 'all') = 'all'
+  AND COALESCE(m.channel, '') <> 'analysis'
+  AND COALESCE(m.content_type, 'text') IN ('text', 'multimodal_text', 'code')
+  AND TRIM(m.content_text, char(9, 10, 13, 32)) <> ''
+  AND CASE WHEN json_valid(m.metadata_json)
+    THEN COALESCE(json_extract(m.metadata_json, '$.is_visually_hidden_from_conversation'), 0) <> 1
+    ELSE 1 END
+  AND (m.is_current_path = 1 OR NOT EXISTS (
+    SELECT 1 FROM messages active
+    WHERE active.conversation_id = m.conversation_id AND active.is_current_path = 1
+  ))`;
+
+function getMessagePage(db, conversation, params, includeCount = false) {
   const limit = parseLimit(params.get('limit'), 80, MAX_PAGE_SIZE);
   const beforeValue = params.get('before');
   const before = beforeValue == null ? null : Number.parseInt(beforeValue, 10);
-  let rows;
-  if (Number.isFinite(before)) {
-    rows = db.prepare(
-      'SELECT message_id, sequence, role, author_name, channel, created_at, content_text, metadata_json FROM messages WHERE conversation_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?'
-    ).all(conversation.id, before, limit);
-  } else {
-    rows = db.prepare(
-      'SELECT message_id, sequence, role, author_name, channel, created_at, content_text, metadata_json FROM messages WHERE conversation_id = ? ORDER BY sequence DESC LIMIT ?'
-    ).all(conversation.id, limit);
-  }
+  const hasBefore = Number.isFinite(before);
+  const visible = ' FROM messages m WHERE conversation_id = ? AND ' + VISIBLE_MESSAGE;
+  const rows = db.prepare(
+    'SELECT message_id, sequence, role, author_name, channel, created_at, content_text, metadata_json' +
+    visible + (hasBefore ? ' AND sequence < ?' : '') + ' ORDER BY sequence DESC LIMIT ?'
+  ).all(conversation.id, ...(hasBefore ? [before] : []), limit + 1);
+  const hasOlder = rows.length > limit;
+  if (hasOlder) rows.pop();
   rows.reverse();
   const assets = getConversationAssets(db, conversation);
   const items = rows.map(message => renderMessageRow(message, assets));
-  const firstSequence = rows.length ? rows[0].sequence : null;
-  const hasOlder = firstSequence != null && Boolean(db.prepare(
-    'SELECT 1 FROM messages WHERE conversation_id = ? AND sequence < ? LIMIT 1'
-  ).get(conversation.id, firstSequence));
   return {
     items,
     hasOlder,
-    nextBefore: hasOlder ? firstSequence : null
+    nextBefore: hasOlder ? rows[0].sequence : null,
+    ...(includeCount ? { count: db.prepare('SELECT COUNT(*) AS count' + visible).get(conversation.id).count } : {})
   };
 }
 
@@ -218,6 +263,15 @@ function createServer(options = {}) {
     const pathname = decodeURIComponent(url.pathname);
 
     try {
+      if (request.method === 'GET' && pathname === '/component-lab') {
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; frame-ancestors 'none'",
+          'X-Content-Type-Options': 'nosniff'
+        });
+        response.end(renderComponentLab());
+        return;
+      }
       if (request.method === 'GET' && pathname === '/api/health') {
         sendJson(response, 200, { ok: true, database: dbPath, fts: Boolean(db.ftsEnabled) });
         return;
@@ -279,14 +333,14 @@ function createServer(options = {}) {
           sendJson(response, 404, { error: 'Conversation not found' });
           return;
         }
-        const page = getMessagePage(db, conversation, url.searchParams);
+        const page = getMessagePage(db, conversation, url.searchParams, true);
         sendJson(response, 200, {
           id: conversation.id,
           title: conversation.title,
           projectTitle: conversation.project_title,
           createdAt: conversation.created_at,
           updatedAt: conversation.updated_at,
-          messageCount: conversation.message_count,
+          messageCount: page.count,
           messages: page.items,
           hasOlder: page.hasOlder,
           nextBefore: page.nextBefore
@@ -308,7 +362,7 @@ function createServer(options = {}) {
       }
 
       if (request.method === 'POST' && pathname === '/api/import') {
-        if (!isAllowedOrigin(request.headers.origin, port)) {
+        if (!isAllowedOrigin(request.headers.origin, server.address().port)) {
           sendJson(response, 403, { error: 'Cross-origin upload is not allowed' });
           return;
         }

@@ -160,7 +160,7 @@ button { cursor: pointer; }
 .dil-table-wrap { max-width: 100%; overflow-x: auto; margin: 8px 0; }
 .dil-table { border-collapse: collapse; width: 100%; }
 .dil-chart-wrap { width: 100%; overflow-x: auto; margin: 10px 0; }
-.dil-chart, .dil-mermaid { display: block; width: 100%; max-width: 760px; min-width: 320px; height: auto; color: var(--accent); background: var(--panel-soft); border-radius: 9px; }
+.dil-chart, .dil-mermaid { display: block; width: 100%; max-width: 760px; height: auto; color: var(--accent); background: var(--panel-soft); border-radius: 9px; }
 .dil-chart text, .dil-mermaid text { fill: var(--text); font: 11px system-ui, sans-serif; }
 .dil-flow-node rect, .dil-flow-node polygon, .dil-flow-node ellipse { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; }
 .dil-map-card { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-soft); }
@@ -169,6 +169,14 @@ button { cursor: pointer; }
 .dil-unknown { padding: 6px; border: 1px dashed var(--line); border-radius: 6px; }
 .dil-unknown small { color: var(--muted); display: block; font-size: 9px; }
 .dil-divider { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.message-content :is(.dil-box, .dil-row, .dil-grid, .dil-flow, pre) { max-width: 100%; min-width: 0 !important; }
+.dil-grid { grid-auto-columns: minmax(0, 1fr); overflow: auto; }
+.dil-segmented, .dil-image-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.dil-segmented > span, .dil-button { padding: 4px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-soft); color: var(--text); }
+.dil-segmented > [aria-current] { background: var(--accent-soft); color: var(--accent); }
+.dil-choice { display: flex; align-items: flex-start; gap: 8px; }
+.dil-choice input { margin-top: .35em; }
+.dil-radio-group > * + * { margin-top: 8px; }
 @media (max-width: 850px) {
   .workspace { grid-template-columns: 280px minmax(0, 1fr); }
   .topbar { padding: 0 14px; }
@@ -185,6 +193,7 @@ button { cursor: pointer; }
   .brand-mark { width: 30px; height: 30px; }
   .conversation-item { padding: 8px; }
   .dil-grid { grid-template-columns: 1fr !important; }
+  .dil-grid > .dil-box { grid-column: auto !important; grid-row: auto !important; }
 }
 
 

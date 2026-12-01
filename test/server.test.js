@@ -20,6 +20,17 @@ async function main() {
     const insertMessage = db.prepare('INSERT INTO messages (conversation_id, message_id, node_id, sequence, role, content_text, content_json, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     insertMessage.run('api-conv', 'msg-0', 'node-0', 0, 'user', 'hello from user 支付宝小程序接口', '{}', '{}');
     insertMessage.run('api-conv', 'msg-1', 'node-1', 1, 'assistant', '<row><Entity category="software" value="SQLite"/></row>', '{}', '{}');
+    insertMessage.run('api-conv', 'tool', 'node-tool', 2, 'tool', 'tool response', '{}', '{}');
+    insertMessage.run('api-conv', 'call', 'node-call', 3, 'assistant', 'search arguments', '{}', '{}');
+    insertMessage.run('api-conv', 'hidden', 'node-hidden', 4, 'assistant', 'hidden', '{}', '{"is_visually_hidden_from_conversation":true}');
+    insertMessage.run('api-conv', 'reasoning', 'node-thought', 5, 'assistant', 'reasoning', '{}', '{}');
+    insertMessage.run('api-conv', 'blank', 'node-blank', 6, 'assistant', ' \n ', '{}', '{}');
+    insertMessage.run('api-conv', 'alternate', 'node-alt', 7, 'assistant', 'alternate answer', '{}', '{}');
+    db.exec(`
+      UPDATE messages SET is_current_path = 1 WHERE message_id <> 'alternate';
+      UPDATE messages SET recipient = 'web.run' WHERE message_id = 'call';
+      UPDATE messages SET content_type = 'thoughts' WHERE message_id = 'reasoning';
+    `);
     db.prepare('INSERT INTO messages_fts (conversation_id, message_id, title, role, content_text) VALUES (?, ?, ?, ?, ?)')
       .run('api-conv', 'msg-0', 'API fixture', 'user', 'hello from user');
     db.prepare('INSERT INTO messages_fts (conversation_id, message_id, title, role, content_text) VALUES (?, ?, ?, ?, ?)')
@@ -39,6 +50,7 @@ async function main() {
 
     const conversation = await fetch(base + '/api/conversations/api-conv?limit=1').then(response => response.json());
     assert.equal(conversation.messages.length, 1);
+    assert.equal(conversation.messageCount, 2);
     assert.equal(conversation.messages[0].sequence, 1);
     assert.equal(conversation.hasOlder, true);
     assert.match(conversation.messages[0].contentHtml, /dil-entity/);
