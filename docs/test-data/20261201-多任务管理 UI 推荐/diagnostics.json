@@ -1,0 +1,22 @@
+{
+  "format": "chat-archive-diagnostics/v1",
+  "generated_at": "2026-12-01T15:03:26.130Z",
+  "summary": {
+    "requested_conversations": 1,
+    "exported_conversations": 1,
+    "failed_conversations": 0,
+    "exported_assets": 0,
+    "failed_assets": 0,
+    "incomplete_conversations": 0,
+    "incomplete_list": false,
+    "missing_checksums": 0
+  },
+  "failed_conversations": [],
+  "failed_assets": [],
+  "incomplete_conversations": [],
+  "conversation_list": {
+    "scope": "user_selection",
+    "complete": null
+  },
+  "missing_checksums": []
+}
