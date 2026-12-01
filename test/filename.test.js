@@ -307,6 +307,7 @@ assert.equal(helpers.isConversationListCacheFresh(restored, null), true);
 assert.notEqual(helpers.getConversationCacheKey('ws-123'), personalKey);
 
 // Captured app responses contribute list metadata and do not mark a partial page complete.
+sessionValues.delete(personalKey);
 helpers.clearConversationListCacheMemory();
 const listUrl = new URL('https://chatgpt.com/backend-api/conversations?offset=0&limit=100&order=updated');
 helpers.captureConversationListResponse(listUrl, null, {
@@ -363,4 +364,3 @@ workspaceFreshness.rootUpdatedAt = now;
 assert.equal(helpers.isConversationListCacheFresh(workspaceFreshness, 'ws-123'), true);
 workspaceFreshness.projectUpdatedAt = now - 31 * 60 * 1000;
 assert.equal(helpers.isConversationListCacheFresh(workspaceFreshness, 'ws-123'), false);
-
