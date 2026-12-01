@@ -1,0 +1,46 @@
+name: Windows portable reader
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-portable.yml'
+      - 'app/**'
+      - 'server/**'
+      - 'scripts/build-windows-portable.ps1'
+      - 'scripts/Start-ChatGPT-Archive.cmd'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'NOTICE.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          architecture: x64
+
+      - name: Install locked dependencies
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Build and verify portable ZIP
+        shell: pwsh
+        run: ./scripts/build-windows-portable.ps1
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/ChatGPT-Archive-Windows-x64-Portable.zip
+          if-no-files-found: error
+          archive: false

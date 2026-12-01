@@ -83,6 +83,8 @@ Conversation-level `.json` files retain the raw ChatGPT API payload unchanged. `
 
 `server/` provides the local HTTP API, SQLite database, and streaming ZIP importer. Raw conversation JSON is gzip-compressed in SQLite; messages are normalized and paginated; FTS5 supports full-text search, with a LIKE fallback for CJK substring search. Images and attachments are stored by SHA-256 in a local asset directory. The lightweight `app/public/` frontend requests only conversation and message pages.
 
+**Windows x64 portable:** Sign in to GitHub and download the ZIP from Artifacts on the latest successful [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) run. Extract it, double-click `Start-ChatGPT-Archive.cmd`, and open the address shown in the window. Node.js is included; imported data is stored in `data/` next to the launcher by default.
+
 ### Legacy Static Reader
 
 `reader/index.html` retains the original browser-only reader and IndexedDB storage. It is suitable for smaller archives; it is not recommended for daily multi-hundred-megabyte datasets. Its print/PDF workflow remains available. The Node.js reader also provides a Print / Save PDF action that loads all older pages for the selected conversation before printing.

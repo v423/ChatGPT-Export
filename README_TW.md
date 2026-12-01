@@ -84,13 +84,15 @@ chatgpt_personal_backup_2026-06-26.zip
 
 `server/` 提供本機 HTTP API、SQLite 資料庫與 ZIP 匯入器。ZIP 逐項串流讀取，並由 worker thread 執行解壓與資料庫寫入；原始對話 JSON 以 gzip BLOB 保存，訊息依序號分頁讀取。FTS5 用於全文搜尋，中文子字串搜尋則使用 LIKE 回退。圖片與附件以 SHA-256 內容尋址儲存於本機資料夾。
 
+**Windows x64 可攜版：** 登入 GitHub 後，從 [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) 最近一次成功執行的 Artifacts 區域下載 ZIP。完整解壓縮後，按兩下 `Start-ChatGPT-Archive.cmd`，在瀏覽器中開啟視窗內顯示的網址。無須安裝 Node.js；匯入資料預設儲存在解壓縮資料夾的 `data/` 內。
+
 ### 舊版靜態閱讀器
 
 `reader/index.html` 保留原有純瀏覽器閱讀功能，仍使用 IndexedDB 與瀏覽器記憶體，適合小型封存檔，不建議用於每日數百 MB 的長期資料集。
 
 ### 測試
 
-`test/` 包含使用者指令碼安全檢查、DIL 解析/渲染測試、SQLite 資料庫與 ZIP 匯入測試，以及本機 HTTP API、分頁、中文搜尋和附件安全測試；目前完整 CI 結果仍待確認。
+`test/` 包含使用者指令碼安全檢查、DIL 解析/渲染測試、SQLite 資料庫與 ZIP 匯入測試，以及本機 HTTP API、分頁、中文搜尋和附件安全測試。執行 `npm run verify` 可進行完整檢查。
 
 ## 隱私與安全
 

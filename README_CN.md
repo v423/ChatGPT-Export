@@ -97,13 +97,15 @@ chatgpt_personal_backup_2026-06-26.zip
 
 `server/` 提供本地 HTTP API、SQLite 数据库和 ZIP 导入器。ZIP 按条目逐个读取，并由 worker thread 执行解压和数据库写入；会话原始 JSON 以 gzip BLOB 保存，消息按序号分页读取，避免普通查询加载原始大 BLOB。FTS5 用于全文搜索，中文子串搜索使用 LIKE 回退。图片与附件以 SHA-256 内容寻址存放在本地文件目录。`app/public/` 只请求会话列表页和当前会话消息页。
 
+**Windows x64 便携版：** 登录 GitHub 后，从 [Windows portable reader](https://github.com/v423/ChatGPT-Export/actions/workflows/windows-portable.yml) 最近一次成功运行的 Artifacts 区域下载 ZIP。完整解压后双击 `Start-ChatGPT-Archive.cmd`，用浏览器打开窗口中显示的地址。无需安装 Node.js；导入数据默认保存在解压目录的 `data/` 下。
+
 ### 旧版静态阅读器
 
 `reader/index.html` 保留原有纯浏览器阅读能力，JSZip 从仓库 `reader/vendor/` 加载。它仍使用 IndexedDB 和浏览器内存，适合小型档案；不适合每日数百 MB 的长期数据集。
 
 ### 测试
 
-`test/` 包含用户脚本安全检查、DIL 解析/渲染测试、SQLite 数据库/ZIP 导入测试，以及本地 HTTP API、分页、中文搜索和附件安全测试。当前分支的完整 CI 结果仍待确认。
+`test/` 包含用户脚本安全检查、DIL 解析/渲染测试、SQLite 数据库/ZIP 导入测试，以及本地 HTTP API、分页、中文搜索和附件安全测试。运行 `npm run verify` 可执行完整检查。
 
 ## 隐私与安全
 
